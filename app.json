@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Remote Code",
+    "slug": "remote-code",
+    "version": "0.1.0",
+    "platforms": [
+      "android"
+    ],
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "dev.remotecode.android"
+    }
+  }
+}

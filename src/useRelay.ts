@@ -78,6 +78,7 @@ export function useRelay(server: string, token: string) {
   const pressKey = (key: string) => deliver({ type: 'key', key });
   const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
     if (!frame || selected?.kind !== 'window') return false;
+    if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return false;
     return deliver({ type: 'pointer', frameId: frame.frameId, x, y, button });
   };
   return { frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };

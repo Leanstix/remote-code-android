@@ -19,6 +19,11 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       <ScrollView style={{ flex: 1, backgroundColor: '#0b1210', borderRadius: 12 }}>
         <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for output…'}</Text></ScrollView>
       </ScrollView>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {['Up', 'Down', 'Left', 'Right', 'Tab', 'Space', 'Enter', 'Escape', 'C-c'].map(key =>
+          <Pressable key={key} style={[s.card, { padding: 10 }, !enabled && s.disabled]} disabled={!enabled}
+            accessibilityRole="button" onPress={() => relay.pressKey(key)}><Text style={s.small}>{key === 'C-c' ? 'Interrupt' : key}</Text></Pressable>)}
+      </View>
       <View style={s.row}><TextInput style={[s.field, { flex: 1 }]} value={draft} onChangeText={setDraft}
         placeholder="Answer or send a follow-up…" placeholderTextColor="#789080" accessibilityLabel="Message to terminal"
         editable={!!enabled} maxLength={8000} />

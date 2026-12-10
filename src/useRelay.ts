@@ -58,12 +58,14 @@ export function useRelay(server: string, token: string) {
     selection.current = source; setSelected(source); setText(''); setReady(false); setNotice('');
     socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id }));
   }
-  function input(value: string) {
+  function deliver(payload: object) {
     if (!ready || !selected?.interactive || pending || socket.current?.readyState !== WebSocket.OPEN) return false;
     setPending(true); setNotice('Sending…');
-    socket.current.send(JSON.stringify({ type: 'input', requestId: `${Date.now()}-${++requestCounter}`, text: value, enter: true }));
+    socket.current.send(JSON.stringify({ ...payload, requestId: `${Date.now()}-${++requestCounter}` }));
     return true;
   }
   function clear() { selection.current = null; setSelected(null); setText(''); setReady(false); }
-  return { clear, sources, selected, text, status, ready, pending, notice, select, input };
+  const input = (text: string) => deliver({ type: 'input', text, enter: true });
+  const pressKey = (key: string) => deliver({ type: 'key', key });
+  return { pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };
 }

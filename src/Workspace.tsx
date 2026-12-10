@@ -29,7 +29,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
             accessibilityRole="button" onPress={() => relay.pressKey(key)}><Text style={s.small}>{key === 'C-c' ? (windowSelected ? 'Ctrl+C' : 'Interrupt') : key}</Text></Pressable>)}
       </View>
       <Shortcuts enabled={!!enabled} onKey={relay.pressKey} />
-      <View style={s.row}><TextInput multiline style={[s.field, { flex: 1, minHeight:80, maxHeight:160, textAlignVertical:'top' }]} value={draft} onChangeText={setDraft}
+      <View style={s.row}><TextInput multiline autoCorrect={false} autoCapitalize="none" spellCheck={false} style={[s.field, { flex: 1, minHeight:80, maxHeight:160, textAlignVertical:'top' }]} value={draft} onChangeText={setDraft}
         placeholder="Answer or send a follow-up…" placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
         editable={!!enabled} maxLength={8000} />
         <Pressable style={[s.button, (!enabled || !draft) && s.disabled]} disabled={!enabled || !draft}

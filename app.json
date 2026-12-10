@@ -10,6 +10,9 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "dev.remotecode.android"
-    }
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
+
 export type SharedSource = { id: string; deviceId: string; deviceName: string; name: string;
   kind: 'terminal' | 'window'; interactive: boolean };
 
@@ -9,6 +11,7 @@ export function useRelay(server: string, token: string) {
   const [sources, setSources] = useState<SharedSource[]>([]);
   const [selected, setSelected] = useState<SharedSource | null>(null);
   const [text, setText] = useState('');
+  const [frame, setFrame] = useState<WindowFrame | null>(null);
   const [status, setStatus] = useState('Connecting…');
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
@@ -33,18 +36,19 @@ export function useRelay(server: string, token: string) {
           const current = selection.current;
           if (current && message.sources.some((source: SharedSource) => source.id === current.id && source.deviceId === current.deviceId)) {
             ws.send(JSON.stringify({ type: 'subscribe', deviceId: current.deviceId, sourceId: current.id }));
-          } else if (current) { setReady(false); setSelected(null); selection.current = null; setText(''); }
+          } else if (current) { setReady(false); setSelected(null); selection.current = null; setText(''); setFrame(null); }
         }
         if (message.type === 'subscribed') setReady(true);
+        if (message.type === 'frame' && message.sourceId === selection.current?.id) setFrame(message);
         if (message.type === 'screen' && message.sourceId === selection.current?.id) setText(message.text);
-        if (message.type === 'source.closed') { setReady(false); setText(''); setNotice('The shared source closed.'); }
+        if (message.type === 'source.closed') { setReady(false); setText(''); setFrame(null); setNotice('The shared source closed.'); }
         if (message.type === 'result') {
-          setPending(false); setNotice(message.ok ? 'Input delivered to the terminal.' : message.error);
+          setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error);
         }
       };
       ws.onclose = event => {
         if (stopped) return;
-        setReady(false); setSources([]); setPending(false);
+        setReady(false); setSources([]); setPending(false); setFrame(null);
         setNotice('Connection lost. Check the terminal before resending any pending input.');
         setStatus(event.code === 1008 ? 'Sign in again to reconnect' : 'Disconnected · reconnecting…');
         if (event.code !== 1008) retry = setTimeout(connect, 3000);
@@ -55,7 +59,7 @@ export function useRelay(server: string, token: string) {
     return () => { stopped = true; clearTimeout(retry); socket.current?.close(); };
   }, [server, token]);
   function select(source: SharedSource) {
-    selection.current = source; setSelected(source); setText(''); setReady(false); setNotice('');
+    selection.current = source; setSelected(source); setText(''); setFrame(null); setReady(false); setNotice('');
     socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id }));
   }
   function deliver(payload: object) {
@@ -64,8 +68,12 @@ export function useRelay(server: string, token: string) {
     socket.current.send(JSON.stringify({ ...payload, requestId: `${Date.now()}-${++requestCounter}` }));
     return true;
   }
-  function clear() { selection.current = null; setSelected(null); setText(''); setReady(false); }
-  const input = (text: string) => deliver({ type: 'input', text, enter: true });
+  function clear() { selection.current = null; setSelected(null); setText(''); setFrame(null); setReady(false); }
+  const input = (text: string, enter = true) => deliver({ type: 'input', text, enter });
   const pressKey = (key: string) => deliver({ type: 'key', key });
-  return { pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };
+  const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
+    if (!frame || selected?.kind !== 'window') return false;
+    return deliver({ type: 'pointer', frameId: frame.frameId, x, y, button });
+  };
+  return { frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };
 }

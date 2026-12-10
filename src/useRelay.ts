@@ -53,7 +53,7 @@ export function useRelay(server: string, token: string) {
       ws.onclose = event => {
         if (stopped) return;
         setReady(false); setSources([]); setPending(false); setFrame(null);
-        setNotice('Connection lost. Check the terminal before resending any pending input.');
+        setNotice('Connection lost. Check the shared source before resending any pending input.');
         setStatus(event.code === 1008 ? 'Sign in again to reconnect' : 'Disconnected · reconnecting…');
         if (event.code !== 1008) retry = setTimeout(connect, 3000);
       };

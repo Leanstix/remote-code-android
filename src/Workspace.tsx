@@ -19,7 +19,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       <Pressable accessibilityRole="button" onPress={relay.clear}><Text style={s.subtitle}>‹ Shared sources</Text></Pressable>
       <Text style={s.heading}>{relay.selected.name}</Text><Text style={s.small}>{relay.selected.deviceName}
         {' · '}{relay.selected.interactive ? 'Interactive' : 'View only'}</Text>
-      {windowSelected ? <WindowView frame={relay.frame} interactive={!!enabled} onPointer={relay.pointer} /> : <ScrollView style={{ flex: 1, backgroundColor: '#0b1210', borderRadius: 12 }}>
+      {windowSelected ? <WindowView frame={relay.frame} interactive={relay.ready && !!relay.selected?.interactive} busy={relay.pending} onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag} /> : <ScrollView style={{ flex: 1, backgroundColor: '#0b1210', borderRadius: 12 }}>
         <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for output…'}</Text></ScrollView>
       </ScrollView>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

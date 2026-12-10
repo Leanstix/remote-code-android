@@ -75,11 +75,19 @@ export function useRelay(server: string, token: string) {
   }
   function clear() { selection.current = null; setSelected(null); setText(''); setFrame(null); setReady(false); }
   const input = (text: string, enter = true) => deliver({ type: 'input', text, enter });
-  const pressKey = (key: string) => deliver({ type: 'key', key });
+  const pressKey = (key: string, modifiers: string[] = []) => deliver({ type: 'key', key, modifiers });
   const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
     if (!frame || selected?.kind !== 'window') return false;
     if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return false;
     return deliver({ type: 'pointer', frameId: frame.frameId, x, y, button });
   };
-  return { frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };
+  const scroll = (x: number, y: number, deltaX: number, deltaY: number) => {
+    if (!frame || selected?.kind !== 'window') return false;
+    return deliver({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY });
+  };
+  const drag = (points: { x: number; y: number }[], durationMs: number, frameId = frame?.frameId) => {
+    if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
+    return deliver({ type: 'drag', frameId, points, durationMs, button: 'left' });
+  };
+  return { scroll, drag, frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };
 }

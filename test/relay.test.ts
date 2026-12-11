@@ -25,7 +25,7 @@ async function fixture(t:TestContext){
  function Harness({token='account-token'}:{token?:string}){state=useRelay('https://relay.example',token);return null;}
  await act(async()=>{renderer=create(React.createElement(Harness,{}));});
  const socket=Socket.all[0];
- await act(async()=>{socket.open();socket.message({type:'ready'});socket.message({type:'sources',sources:[windowSource]});});
+ await act(async()=>{socket.open();socket.message({type:'ready',protocolVersion:1});socket.message({type:'sources',sources:[windowSource]});});
  const select=async(source=windowSource)=>{
   await act(async()=>{state.select(source);});
   await act(async()=>{socket.message({type:'subscribed',deviceId:source.deviceId,sourceId:source.id});socket.message({...frame,sourceId:source.id});});
@@ -70,7 +70,7 @@ test('MOBILE-RECONNECT resubscribes without replaying pending input',async t=>{
  const f=await fixture(t);await f.select();await act(async()=>{f.state.pressKey('Enter');f.socket.remoteClose(1011);});
  assert.equal(f.state.pending,false);assert.equal(f.state.frame,null);
  await act(async()=>{t.mock.timers.tick(3000);});assert.equal(Socket.all.length,2);
- const replacement=Socket.all[1];await act(async()=>{replacement.open();replacement.message({type:'ready'});replacement.message({type:'sources',sources:[windowSource]});});
+ const replacement=Socket.all[1];await act(async()=>{replacement.open();replacement.message({type:'ready',protocolVersion:1});replacement.message({type:'sources',sources:[windowSource]});});
  assert.ok(replacement.sent.some(m=>m.type==='subscribe'));assert.equal(replacement.sent.some(m=>m.type==='key'),false);
 });
 

@@ -1,3 +1,4 @@
+import {readRelayMessage} from './relayMessages';
 import { useEffect, useRef, useState } from 'react';
 
 export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
@@ -39,10 +40,9 @@ export function useRelay(server: string, token: string) {
       ws.onmessage = event => {
         if (!current()) return;
         let message;
-        try { message = JSON.parse(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
+        try { message = readRelayMessage(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
         if (message.type === 'ready') setStatus('Connected');
         if (message.type === 'sources') {
-          if (!Array.isArray(message.sources)) { ws.close(4002, 'Invalid source list'); return; }
           setSources(message.sources);
           const current = selection.current;
           const updated: SharedSource | undefined = message.sources.find((source: SharedSource) => source.id === current?.id && source.deviceId === current?.deviceId);
@@ -59,7 +59,7 @@ export function useRelay(server: string, token: string) {
         if (message.type === 'screen' && subscribed.current && selection.current?.kind === 'terminal' && message.sourceId === selection.current?.id) setText(message.text);
         if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.'); }
         if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
-          inFlight.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error);
+          inFlight.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error || 'Input delivery failed. Check the shared source before trying again.');
         }
       };
       ws.onclose = event => {

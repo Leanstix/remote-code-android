@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { SignIn } from './src/SignIn';
 import { api, type Session } from './src/api';
+import { restoreSession, sessionKey } from './src/session';
 import { styles as s } from './src/theme';
 import { Workspace } from './src/Workspace';
 
@@ -12,20 +13,15 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    void SecureStore.getItemAsync('remote-code-session').then(async saved => {
-      if (!saved) return;
-      const value: Session = JSON.parse(saved);
-      await api(value.server, '/me', undefined, value.token);
-      setSession(value);
-    }).catch(() => { void SecureStore.deleteItemAsync('remote-code-session'); }).finally(() => setLoading(false));
+    void restoreSession(SecureStore).then(setSession).finally(() => setLoading(false));
   }, []);
   async function onSession(value: Session) {
-    await SecureStore.setItemAsync('remote-code-session', JSON.stringify(value));
+    await SecureStore.setItemAsync(sessionKey, JSON.stringify(value));
     setSession(value);
   }
   async function logout() {
     const value = session;
-    await SecureStore.deleteItemAsync('remote-code-session');
+    await SecureStore.deleteItemAsync(sessionKey);
     setSession(null);
     if (value) await api(value.server, '/auth/logout', {}, value.token).catch(() => {});
   }

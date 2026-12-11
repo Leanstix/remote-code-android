@@ -1,0 +1,21 @@
+import { api, serverOrigin, type Session } from './api';
+export const sessionKey = 'remote-code-session';
+type Store = { getItemAsync(key: string): Promise<string | null>; deleteItemAsync(key: string): Promise<void> };
+// Only an explicit authentication rejection invalidates a well-formed saved session.
+export async function restoreSession(store: Store, verify = (value: Session) => api<{user: Session['user']}>(value.server, '/me', undefined, value.token)): Promise<Session | null> {
+  let saved: string | null;
+  try { saved = await store.getItemAsync(sessionKey); } catch { return null; }
+  if (!saved) return null;
+  let value: Session;
+  try {
+    value = JSON.parse(saved);
+    if (!value || typeof value.server !== 'string' || typeof value.token !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(value.token)
+      || typeof value.user?.id !== 'string' || !value.user.id || typeof value.user?.email !== 'string' || !value.user.email) throw new Error('Invalid session');
+    value = { ...value, server: serverOrigin(value.server) };
+  } catch { await store.deleteItemAsync(sessionKey).catch(() => {}); return null; }
+  try { const result = await verify(value); return {...value, user: result.user}; }
+  catch (error) {
+    if ((error as {status?: number})?.status === 401) { await store.deleteItemAsync(sessionKey).catch(() => {}); return null; }
+    return value;
+  }
+}

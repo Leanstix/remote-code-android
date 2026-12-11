@@ -18,7 +18,15 @@ export function useRelay(server: string, token: string) {
   const [notice, setNotice] = useState('');
   const socket = useRef<WebSocket | null>(null);
   const selection = useRef<SharedSource | null>(null);
+  const subscribed = useRef(false);
+  const inFlight = useRef<string | null>(null);
+  function resetDelivery() {
+    subscribed.current = false; inFlight.current = null;
+    setReady(false); setPending(false);
+  }
   useEffect(() => {
+    resetDelivery(); selection.current = null; setSelected(null); setSources([]); setText(''); setFrame(null);
+    setStatus('Connecting…');
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
     function connect() {
@@ -26,36 +34,40 @@ export function useRelay(server: string, token: string) {
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(url);
       socket.current = ws;
-      ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', role: 'client', token }));
+      const current = () => !stopped && socket.current === ws;
+      ws.onopen = () => { if (current()) ws.send(JSON.stringify({ type: 'auth', role: 'client', token })); };
       ws.onmessage = event => {
-        if (stopped) return;
-        const message = JSON.parse(event.data);
+        if (!current()) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
         if (message.type === 'ready') setStatus('Connected');
         if (message.type === 'sources') {
+          if (!Array.isArray(message.sources)) { ws.close(4002, 'Invalid source list'); return; }
           setSources(message.sources);
           const current = selection.current;
           const updated: SharedSource | undefined = message.sources.find((source: SharedSource) => source.id === current?.id && source.deviceId === current?.deviceId);
           if (updated) {
-            if (updated.kind !== current?.kind) { setText(''); setFrame(null); }
+            if (updated.kind !== current?.kind) { resetDelivery(); setText(''); setFrame(null); }
             selection.current = updated;
             setSelected(updated);
-            ws.send(JSON.stringify({ type: 'subscribe', deviceId: updated.deviceId, sourceId: updated.id }));
-          } else if (current) { setReady(false); setSelected(null); selection.current = null; setText(''); setFrame(null); }
+            if (!subscribed.current) ws.send(JSON.stringify({ type: 'subscribe', deviceId: updated.deviceId, sourceId: updated.id }));
+          } else if (current) { resetDelivery(); setSelected(null); selection.current = null; setText(''); setFrame(null); }
         }
-        if (message.type === 'subscribed') setReady(true);
-        if (message.type === 'frame' && message.sourceId === selection.current?.id) setFrame(message);
-        if (message.type === 'screen' && message.sourceId === selection.current?.id) setText(message.text);
-        if (message.type === 'source.closed') { setReady(false); setText(''); setFrame(null); setNotice('The shared source closed.'); }
-        if (message.type === 'result') {
-          setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error);
+        if (message.type === 'subscribed' && message.deviceId === selection.current?.deviceId
+          && message.sourceId === selection.current?.id) { subscribed.current = true; setReady(true); }
+        if (message.type === 'frame' && subscribed.current && selection.current?.kind === 'window' && message.sourceId === selection.current?.id) setFrame(message);
+        if (message.type === 'screen' && subscribed.current && selection.current?.kind === 'terminal' && message.sourceId === selection.current?.id) setText(message.text);
+        if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.'); }
+        if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
+          inFlight.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error);
         }
       };
       ws.onclose = event => {
-        if (stopped) return;
-        setReady(false); setSources([]); setPending(false); setFrame(null);
+        if (!current()) return;
+        resetDelivery(); setSources([]); setFrame(null); setText('');
         setNotice('Connection lost. Check the shared source before resending any pending input.');
-        setStatus(event.code === 1008 ? 'Sign in again to reconnect' : 'Disconnected · reconnecting…');
-        if (event.code !== 1008) retry = setTimeout(connect, 3000);
+        setStatus(event.code === 1008 ? 'Sign in again to reconnect' : (event.code === 1002 || event.code === 4002) ? 'Relay protocol error · reload to reconnect' : 'Disconnected · reconnecting…');
+        if (event.code !== 1008 && event.code !== 1002 && event.code !== 4002) retry = setTimeout(connect, 3000);
       };
       ws.onerror = () => ws.close();
     }
@@ -64,16 +76,17 @@ export function useRelay(server: string, token: string) {
   }, [server, token]);
   function select(source: SharedSource) {
     if (socket.current?.readyState !== WebSocket.OPEN) { setNotice('Wait for the connection before selecting a source.'); return; }
-    selection.current = source; setSelected(source); setText(''); setFrame(null); setReady(false); setNotice('');
+    resetDelivery(); selection.current = source; setSelected(source); setText(''); setFrame(null); setNotice('');
     socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id }));
   }
   function deliver(payload: object) {
-    if (!ready || !selected?.interactive || pending || socket.current?.readyState !== WebSocket.OPEN) return false;
+    if (!subscribed.current || !selection.current?.interactive || inFlight.current !== null || socket.current?.readyState !== WebSocket.OPEN) return false;
+    const requestId = `${Date.now()}-${++requestCounter}`; inFlight.current = requestId;
     setPending(true); setNotice('Sending…');
-    socket.current.send(JSON.stringify({ ...payload, requestId: `${Date.now()}-${++requestCounter}` }));
+    socket.current.send(JSON.stringify({ ...payload, requestId }));
     return true;
   }
-  function clear() { selection.current = null; setSelected(null); setText(''); setFrame(null); setReady(false); }
+  function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setReady(false); }
   const input = (text: string, enter = true) => deliver({ type: 'input', text, enter });
   const pressKey = (key: string, modifiers: string[] = []) => deliver({ type: 'key', key, modifiers });
   const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {

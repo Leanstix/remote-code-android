@@ -7,7 +7,7 @@ for(const [name,value] of [
  ['null',null],['array',[]],['boolean',true],['unsupported version',{type:'ready',protocolVersion:2}],
  ['unknown message',{type:'run',command:'anything'}],['missing sources',{type:'sources'}],
  ['invalid source entry',{type:'sources',sources:[null]}],['invalid access flag',{type:'sources',sources:[{...source,interactive:'true'}]}],
- ['oversized source list',{type:'sources',sources:Array(33).fill(source)}],['incomplete acknowledgment',{type:'subscribed',sourceId:'s'}],
+ ['incomplete acknowledgment',{type:'subscribed',sourceId:'s'}],
  ['invalid frame dimensions',{type:'frame',sourceId:'s',frameId:1,width:0,height:1,jpeg:'/9j/2Q=='}],
  ['unsafe frame identifier',{type:'frame',sourceId:'s',frameId:Number.MAX_SAFE_INTEGER+1,width:1,height:1,jpeg:'/9j/2Q=='}],
  ['non-JPEG image',{type:'frame',sourceId:'s',frameId:1,width:1,height:1,jpeg:'<svg>'}],
@@ -22,3 +22,8 @@ for(const value of [
  {type:'frame',sourceId:'s',frameId:0,width:4096,height:4096,jpeg:'/9j/2Q=='},
  {type:'result',requestId:'r',ok:true},{type:'result',requestId:'r',ok:false,error:'Focus changed'},
 ])test(`MOBILE-WIRE accepts supported ${value.type} payload`,()=>{assert.deepEqual(readRelayMessage(JSON.stringify(value)),value);});
+
+test('MOBILE-WIRE accepts aggregated sources from multiple workstations beyond each agent’s 32-source limit',()=>{
+ const message={type:'sources',sources:Array.from({length:64},(_,i)=>({...source,id:`source-${i%32}`,deviceId:`device-${Math.floor(i/32)}`}))};
+ assert.deepEqual(readRelayMessage(JSON.stringify(message)),message);
+});

@@ -18,7 +18,7 @@ export function readRelayMessage(raw:string):RelayMessage {
  let valid=false;
  switch(m.type){
   case 'ready':valid=m.protocolVersion===1;break;
-  case 'sources':valid=Array.isArray(m.sources)&&m.sources.length<=32&&m.sources.every(source);break;
+  case 'sources':valid=Array.isArray(m.sources)&&m.sources.every(source);break;
   case 'subscribed':valid=text(m.sourceId,100)&&text(m.deviceId,100);break;
   case 'source.closed':valid=true;break;
   case 'frame':valid=text(m.sourceId,100)&&integer(m.frameId,0,Number.MAX_SAFE_INTEGER)&&integer(m.width,1,4096)&&integer(m.height,1,4096)&&text(m.jpeg,1_000_000)&&/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(m.jpeg);break;

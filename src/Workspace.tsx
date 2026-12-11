@@ -4,6 +4,7 @@ import type { Session } from './api';
 import { useRelay } from './useRelay';
 import { styles as s } from './theme';
 import { WindowView } from './WindowView';
+import { Shortcuts } from './Shortcuts';
 
 export function Workspace({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const relay = useRelay(session.server, session.token);
@@ -19,7 +20,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       <Pressable accessibilityRole="button" onPress={relay.clear}><Text style={s.subtitle}>‹ Shared sources</Text></Pressable>
       <Text style={s.heading}>{relay.selected.name}</Text><Text style={s.small}>{relay.selected.deviceName}
         {' · '}{relay.selected.interactive ? 'Interactive' : 'View only'}</Text>
-      {windowSelected ? <WindowView frame={relay.frame} interactive={!!enabled} onPointer={relay.pointer} /> : <ScrollView style={{ flex: 1, backgroundColor: '#0b1210', borderRadius: 12 }}>
+      {windowSelected ? <WindowView frame={relay.frame} interactive={relay.ready && !!relay.selected?.interactive} busy={relay.pending} onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag} /> : <ScrollView style={{ flex: 1, backgroundColor: '#0b1210', borderRadius: 12 }}>
         <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for output…'}</Text></ScrollView>
       </ScrollView>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -27,8 +28,9 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
           <Pressable key={key} style={[s.card, { padding: 10 }, !enabled && s.disabled]} disabled={!enabled}
             accessibilityRole="button" onPress={() => relay.pressKey(key)}><Text style={s.small}>{key === 'C-c' ? (windowSelected ? 'Ctrl+C' : 'Interrupt') : key}</Text></Pressable>)}
       </View>
-      <View style={s.row}><TextInput style={[s.field, { flex: 1 }]} value={draft} onChangeText={setDraft}
-        placeholder="Answer or send a follow-up…" placeholderTextColor="#789080" accessibilityLabel="Message to terminal"
+      <Shortcuts enabled={!!enabled} onKey={relay.pressKey} />
+      <View style={s.row}><TextInput multiline autoCorrect={false} autoCapitalize="none" spellCheck={false} style={[s.field, { flex: 1, minHeight:80, maxHeight:160, textAlignVertical:'top' }]} value={draft} onChangeText={setDraft}
+        placeholder="Answer or send a follow-up…" placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
         editable={!!enabled} maxLength={8000} />
         <Pressable style={[s.button, (!enabled || !draft) && s.disabled]} disabled={!enabled || !draft}
           accessibilityRole="button" onPress={() => { if (relay.input(draft, windowSelected ? enter : true)) setDraft(''); }}><Text style={s.buttonText}>Send ↵</Text></Pressable>

@@ -11,6 +11,6 @@ export async function api<T>(server: string, path: string, body?: object, token?
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined });
   const result = response.status === 204 ? undefined : await response.json();
-  if (!response.ok) throw new Error(result?.message ?? 'Connection failed');
+  if (!response.ok) throw Object.assign(new Error(result?.message ?? 'Connection failed'), { status: response.status });
   return result;
 }

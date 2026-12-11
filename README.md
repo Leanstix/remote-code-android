@@ -19,7 +19,7 @@ npm ci
 npm start
 ```
 
-Open the project using the compatible Expo client. Enter the HTTPS backend origin and sign in with the website account. List application windows with `remote-code windows`, then share one with `remote-code share --window WINDOW_ID`. Add `--interactive` to allow input. Linux X11 requires xdotool and x11-utils. Windows uses native input APIs and macOS requires Accessibility and Screen Recording permission. Select the source in the app. Tap a field before typing and choose whether to press Enter. Use the scroll buttons after tapping the application region you want to scroll. Choose **Drag in app** to drag within the selected window and return to **Pan / tap mode** to move around the preview. On Wayland, use `portal:window` and approve the selected window through the workstation system picker. Portal backend support varies. See the agent platform matrix. The tmux terminal adapter is also available.
+Open the project using the compatible Expo client. Enter the HTTPS backend origin and sign in with the website account. List application windows with `remote-code windows`, then share one with `remote-code share --window WINDOW_ID`. Add `--interactive` to allow input. Linux X11 requires xdotool, xclip, and x11-utils. Windows uses native input APIs and macOS requires Accessibility and Screen Recording permission. Select the source in the app. Tap a field before typing and choose whether to press Enter. Use the scroll buttons after tapping the application region you want to scroll. Choose **Drag in app** to drag within the selected window and return to **Pan / tap mode** to move around the preview. On Wayland, use `portal:window` and approve the selected window through the workstation system picker. Portal backend support varies. See the agent platform matrix. The tmux terminal adapter is also available.
 
 `EXPO_PUBLIC_API_URL` supplies the initial server field. Local emulator development accepts `http://10.0.2.2:3001`. A physical phone needs an API origin it can reach. Production connections require HTTPS/WSS.
 
@@ -31,6 +31,12 @@ npm run export:android
 The export produces the Android JavaScript bundle. To compile an installable Android application with an Android SDK, run `npx expo run:android`. A signed downloadable APK and store publication remain pending. Signing credentials and release distribution need to be configured before the website can offer an APK.
 
 Terminal text input preserves multiple lines through tmux paste and presses Enter after sending. Navigation controls handle terminal selection prompts. Interrupt sends Ctrl+C. The assistant decides when to act on follow-ups. Terminal screens show the current snapshot. The current application-window view uses JPEG snapshots at approximately one frame per second. Higher-frame-rate video and structured assistant cards remain planned.
+
+## Operational tests
+
+Run `npm run typecheck && npm test && npm run export:android`. Tests cover the actual relay hook, protocol decoding, API requests, secure-store recovery, and offline session restoration. These tests and bundle export do not replace physical-device or emulator acceptance checks.
+
+See the [shared test catalogue and pending device/desktop acceptance cases](https://github.com/Leanstix/remote-code-server/blob/feat/native-desktop-controls/docs/operational-integrity.md). CI runs on pull requests. Preserve individual micro commits.
 
 ## Related repositories
 

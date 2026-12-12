@@ -37,9 +37,8 @@ export function useRelay(server: string, token: string) {
     let handshake: ReturnType<typeof setTimeout>;
     let heartbeat: ReturnType<typeof setInterval>;
     function connect() {
-      const url = new URL('/v1/connect', server);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(url);
+      // React Native needs a string here; unlike a browser it rejects a URL object.
+      const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/v1/connect`);
       socket.current = ws;
       const current = () => !stopped && socket.current === ws;
       let awaitingPong = false;

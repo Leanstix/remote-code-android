@@ -1,38 +1,9 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
-import {test,type TestContext} from 'node:test';
-import React from 'react';
-import {create,act,type ReactTestRenderer} from 'react-test-renderer';
-import {useRelay,type WindowFrame} from '../src/useRelay';
-
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-class Socket {
- static OPEN=1;static all:Socket[]=[];readyState=0;sent:any[]=[];
- onopen?:()=>void;onmessage?:(event:any)=>void;onclose?:(event:any)=>void;onerror?:()=>void;
- constructor(public url:string){this.url=String(url);Socket.all.push(this);}
- send(raw:string){this.sent.push(JSON.parse(raw));}
- open(){this.readyState=1;this.onopen?.();}
- message(value:object){this.onmessage?.({data:JSON.stringify(value)});}
- close(code=1000){if(code!==1000&&(code<3000||code>4999))throw new Error('Invalid client close code');this.remoteClose(code);}
- remoteClose(code:number){this.readyState=3;this.onclose?.({code});}
-}
-const windowSource={id:'source',deviceId:'device-a',deviceName:'Office',name:'Editor',kind:'window' as const,interactive:true};
-const frame={type:'frame',sourceId:'source',frameId:7,width:800,height:600,jpeg:'/9j/2Q=='};
-async function fixture(t:TestContext){
- t.mock.method(console,'error',()=>{});t.mock.timers.enable({apis:['setTimeout']});
- const previous=(globalThis as any).WebSocket;(globalThis as any).WebSocket=Socket;Socket.all=[];
- let state!:ReturnType<typeof useRelay>;let renderer!:ReactTestRenderer;
- function Harness({token='account-token'}:{token?:string}){state=useRelay('https://relay.example',token);return null;}
- await act(async()=>{renderer=create(React.createElement(Harness,{}));});
- const socket=Socket.all[0];
- await act(async()=>{socket.open();socket.message({type:'ready',protocolVersion:1});socket.message({type:'sources',sources:[windowSource]});});
- const select=async(source=windowSource)=>{
-  await act(async()=>{state.select(source);});
-  await act(async()=>{socket.message({type:'subscribed',deviceId:source.deviceId,sourceId:source.id});socket.message({...frame,sourceId:source.id});});
- };
- t.after(async()=>{await act(async()=>{renderer.unmount();});(globalThis as any).WebSocket=previous;});
- return {socket,select,get state(){return state;},rotate:async()=>{await act(async()=>{renderer.update(React.createElement(Harness,{token:'new-account-token'}));});}};
-}
+import {test} from 'node:test';
+import {act} from 'react-test-renderer';
+import {Socket,fixture,frame,windowSource} from './support/relay';
+import type {WindowFrame} from '../src/useRelay';
 
 test('MOBILE-AUTH credentials are sent in the first message over WSS',async t=>{
  const f=await fixture(t);assert.equal(f.socket.url,'wss://relay.example/v1/connect');assert.deepEqual(f.socket.sent[0],{type:'auth',role:'client',token:'account-token'});assert.equal(f.state.input('not subscribed'),false);

@@ -15,9 +15,12 @@ The Expo React Native Android client signs in with the website account, stores i
 Requires Node.js 24 or newer and an Android phone with a matching Expo Go version, or an Android development build. Start the backend and pair a workstation through the website first.
 
 ```sh
+nvm use
 npm ci
 npm start
 ```
+
+The `.nvmrc` selects Node 24. The package's `allowScripts` entry approves only the reviewed esbuild version. If esbuild is upgraded, review its install script and run `npm install-scripts approve esbuild` again. Expo's fingerprint dependency currently requires a scoped override to minimatch 11.0.8 for [glob pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4) fixes. Remove the override when Expo's fingerprint package adopts a patched version. Avoid `npm audit fix --force`, which currently proposes downgrading Expo to SDK 52.
 
 Open the project using the compatible Expo client. Enter the HTTPS backend origin and sign in with the website account. List application windows with `remote-code windows`, then share one with `remote-code share --window WINDOW_ID`. Add `--interactive` to allow input. Linux X11 requires xdotool, xclip, and x11-utils. Windows uses native input APIs and macOS requires Accessibility and Screen Recording permission. Select the source in the app. Tap a field before typing and choose whether to press Enter. Use the scroll buttons after tapping the application region you want to scroll. Choose **Drag in app** to drag within the selected window and return to **Pan / tap mode** to move around the preview. On Wayland, use `portal:window` and approve the selected window through the workstation system picker. Portal backend support varies. See the agent platform matrix. The tmux terminal adapter is also available.
 

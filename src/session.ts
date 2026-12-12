@@ -19,3 +19,13 @@ export async function restoreSession(store: Store, verify = (value: Session) => 
     return value;
   }
 }
+
+// Signing out succeeds when the credential is either erased here or rejected by the server.
+// Both can fail (locked storage while offline), and then the owner must know it is still usable.
+export async function endSession(store: Pick<Store, 'deleteItemAsync'>, value: Session,
+  revoke = (session: Session) => api(session.server, '/auth/logout', {}, session.token)) {
+  const [erased, revoked] = await Promise.allSettled([store.deleteItemAsync(sessionKey), revoke(value)]);
+  if (erased.status === 'rejected' && revoked.status === 'rejected') {
+    throw new Error('Could not sign out. Unlock your phone, check your connection and try again.');
+  }
+}

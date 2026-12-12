@@ -8,8 +8,17 @@ import {useRelay} from '../../src/useRelay';
 export class Socket {
  static OPEN=1;static all:Socket[]=[];readyState=0;sent:any[]=[];
  onopen?:()=>void;onmessage?:(event:any)=>void;onclose?:(event:any)=>void;onerror?:()=>void;
- constructor(public url:string){this.url=String(url);Socket.all.push(this);}
- send(raw:string){this.sent.push(JSON.parse(raw));}
+ // React Native passes these straight to native code, which accepts only strings and,
+ // unlike a browser, does not convert a URL object.
+ constructor(public url:string){
+  if(typeof url!=='string')throw new Error('Expected argument 0 of method "connect" to be a string, but got an object');
+  Socket.all.push(this);
+ }
+ send(raw:string){
+  if(typeof raw!=='string')throw new Error('Unsupported data type');
+  if(this.readyState===0)throw new Error('INVALID_STATE_ERR');
+  this.sent.push(JSON.parse(raw));
+ }
  open(){this.readyState=1;this.onopen?.();}
  message(value:object){this.onmessage?.({data:JSON.stringify(value)});}
  close(code=1000){if(code!==1000&&(code<3000||code>4999))throw new Error('Invalid client close code');this.remoteClose(code);}

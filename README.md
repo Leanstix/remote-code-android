@@ -33,13 +33,15 @@ npm run export:android
 
 The export produces the Android JavaScript bundle. To compile an installable Android application with an Android SDK, run `npx expo run:android`. A signed downloadable APK and store publication remain pending. Signing credentials and release distribution need to be configured before the website can offer an APK.
 
+The client detects dead connections within 30 seconds (for example after switching between Wi-Fi and mobile data), reconnects, and reopens the selected session. A message that fails or whose delivery is unknown returns to the composer and is never resent automatically. Each session shared from a workstation appears separately.
+
 Terminal text input preserves multiple lines through tmux paste and presses Enter after sending. Navigation controls handle terminal selection prompts. Interrupt sends Ctrl+C. The assistant decides when to act on follow-ups. Terminal screens show the current snapshot. The current application-window view uses JPEG snapshots at approximately one frame per second. Higher-frame-rate video and structured assistant cards remain planned.
 
 ## Operational tests
 
 Run `npm run typecheck && npm test && npm run export:android`. Tests cover the actual relay hook, protocol decoding, API requests, secure-store recovery, and offline session restoration. These tests and bundle export do not replace physical-device or emulator acceptance checks.
 
-See the [shared test catalogue and pending device/desktop acceptance cases](https://github.com/Leanstix/remote-code-server/blob/feat/native-desktop-controls/docs/operational-integrity.md). CI runs on pull requests. Preserve individual micro commits.
+See the [shared test catalogue and pending device/desktop acceptance cases](https://github.com/Leanstix/remote-code-server/blob/main/docs/operational-integrity.md). CI runs on pull requests. Preserve individual micro commits.
 
 ## Related repositories
 

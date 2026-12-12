@@ -30,3 +30,6 @@ test('SIGNOUT revokes through the authenticated logout route', async t => {
   });
   await endSession({ deleteItemAsync: async () => {} }, session);
 });
+test('SIGNOUT does not wait for a hung server after erasing the credential', { timeout: 2000 }, async () => {
+  await endSession({ deleteItemAsync: async () => {} }, session, () => new Promise(() => {}));
+});

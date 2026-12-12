@@ -24,8 +24,11 @@ export async function restoreSession(store: Store, verify = (value: Session) => 
 // Both can fail (locked storage while offline), and then the owner must know it is still usable.
 export async function endSession(store: Pick<Store, 'deleteItemAsync'>, value: Session,
   revoke = (session: Session) => api(session.server, '/auth/logout', {}, session.token)) {
-  const [erased, revoked] = await Promise.allSettled([store.deleteItemAsync(sessionKey), revoke(value)]);
-  if (erased.status === 'rejected' && revoked.status === 'rejected') {
-    throw new Error('Could not sign out. Unlock your phone, check your connection and try again.');
+  try { await store.deleteItemAsync(sessionKey); }
+  catch {
+    try { await revoke(value); return; }
+    catch { throw new Error('Could not sign out. Unlock your phone, check your connection and try again.'); }
   }
+  // The saved credential is gone, so a slow network must not keep the owner waiting.
+  void revoke(value).catch(() => {});
 }

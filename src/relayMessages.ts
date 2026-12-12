@@ -1,6 +1,7 @@
 import type {SharedSource,WindowFrame} from './useRelay';
 export type RelayMessage =
- | {type:'ready';protocolVersion:1}
+ | {type:'ready';protocolVersion:1;heartbeat?:boolean}
+ | {type:'pong'}
  | {type:'sources';sources:SharedSource[]}
  | {type:'subscribed';deviceId:string;sourceId:string}
  | ({type:'frame'} & WindowFrame)
@@ -17,7 +18,8 @@ export function readRelayMessage(raw:string):RelayMessage {
  if(!m)throw new Error('Invalid relay message');
  let valid=false;
  switch(m.type){
-  case 'ready':valid=m.protocolVersion===1;break;
+  case 'ready':valid=m.protocolVersion===1&&(m.heartbeat===undefined||typeof m.heartbeat==='boolean');break;
+  case 'pong':valid=true;break;
   case 'sources':valid=Array.isArray(m.sources)&&m.sources.every(source);break;
   case 'subscribed':valid=text(m.sourceId,100)&&text(m.deviceId,100);break;
   case 'source.closed':valid=true;break;

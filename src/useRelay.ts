@@ -30,18 +30,34 @@ export function useRelay(server: string, token: string) {
     setStatus('Connecting…');
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
+    let handshake: ReturnType<typeof setTimeout>;
+    let heartbeat: ReturnType<typeof setInterval>;
     function connect() {
       const url = new URL('/v1/connect', server);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(url);
       socket.current = ws;
       const current = () => !stopped && socket.current === ws;
+      let awaitingPong = false;
+      // A phone that changed networks or slept keeps a socket that looks open but is
+      // dead, and its close event can take minutes. Replace it without waiting.
+      const abandon = () => { lost(1006); ws.close(); };
+      handshake = setTimeout(abandon, 20_000);
       ws.onopen = () => { if (current()) ws.send(JSON.stringify({ type: 'auth', role: 'client', token })); };
       ws.onmessage = event => {
         if (!current()) return;
+        awaitingPong = false;
         let message;
         try { message = readRelayMessage(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
-        if (message.type === 'ready') setStatus('Connected');
+        if (message.type === 'ready') {
+          setStatus('Connected');
+          clearTimeout(handshake); clearInterval(heartbeat);
+          if (message.heartbeat) heartbeat = setInterval(() => {
+            if (awaitingPong) { abandon(); return; }
+            awaitingPong = true;
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }, 15_000);
+        }
         if (message.type === 'sources') {
           setSources(message.sources);
           const current = selection.current;
@@ -62,17 +78,19 @@ export function useRelay(server: string, token: string) {
           inFlight.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error || 'Input delivery failed. Check the shared source before trying again.');
         }
       };
-      ws.onclose = event => {
+      function lost(code: number) {
         if (!current()) return;
+        clearTimeout(handshake); clearInterval(heartbeat); socket.current = null;
         resetDelivery(); setSources([]); setFrame(null); setText('');
         setNotice('Connection lost. Check the shared source before resending any pending input.');
-        setStatus(event.code === 1008 ? 'Sign in again to reconnect' : (event.code === 1002 || event.code === 4002) ? 'Relay protocol error · reload to reconnect' : 'Disconnected · reconnecting…');
-        if (event.code !== 1008 && event.code !== 1002 && event.code !== 4002) retry = setTimeout(connect, 3000);
-      };
+        setStatus(code === 1008 ? 'Sign in again to reconnect' : (code === 1002 || code === 4002) ? 'Relay protocol error · reload to reconnect' : 'Disconnected · reconnecting…');
+        if (code !== 1008 && code !== 1002 && code !== 4002) retry = setTimeout(connect, 3000);
+      }
+      ws.onclose = event => lost(event.code);
       ws.onerror = () => ws.close();
     }
     connect();
-    return () => { stopped = true; clearTimeout(retry); socket.current?.close(); };
+    return () => { stopped = true; clearTimeout(retry); clearTimeout(handshake); clearInterval(heartbeat); socket.current?.close(); };
   }, [server, token]);
   function select(source: SharedSource) {
     if (socket.current?.readyState !== WebSocket.OPEN) { setNotice('Wait for the connection before selecting a source.'); return; }

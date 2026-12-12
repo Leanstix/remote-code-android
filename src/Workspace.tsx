@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, TextInput, View, Pressable, ScrollView, Switch } from 'react-native';
 import type { Session } from './api';
 import { useRelay } from './useRelay';
@@ -10,6 +10,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
   const relay = useRelay(session.server, session.token);
   const [draft, setDraft] = useState('');
   const [enter, setEnter] = useState(true);
+  useEffect(() => { if (relay.undelivered) setDraft(current => current || relay.undelivered!.text); }, [relay.undelivered]);
   const windowSelected = relay.selected?.kind === 'window';
   const enabled = relay.ready && relay.selected?.interactive && !relay.pending;
   return <View style={s.content}>

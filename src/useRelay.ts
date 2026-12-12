@@ -21,12 +21,16 @@ export function useRelay(server: string, token: string) {
   const selection = useRef<SharedSource | null>(null);
   const subscribed = useRef(false);
   const inFlight = useRef<string | null>(null);
+  // Text whose delivery failed or is unknown, returned to the composer but never resent automatically.
+  const [undelivered, setUndelivered] = useState<{ text: string } | null>(null);
+  const inFlightText = useRef<string | null>(null);
+  function returnText() { if (inFlightText.current !== null) setUndelivered({ text: inFlightText.current }); }
   function resetDelivery() {
-    subscribed.current = false; inFlight.current = null;
+    subscribed.current = false; inFlight.current = null; inFlightText.current = null;
     setReady(false); setPending(false);
   }
   useEffect(() => {
-    resetDelivery(); selection.current = null; setSelected(null); setSources([]); setText(''); setFrame(null);
+    resetDelivery(); setUndelivered(null); selection.current = null; setSelected(null); setSources([]); setText(''); setFrame(null);
     setStatus('Connecting…');
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
@@ -75,13 +79,14 @@ export function useRelay(server: string, token: string) {
         if (message.type === 'screen' && subscribed.current && selection.current?.kind === 'terminal' && message.sourceId === selection.current?.id) setText(message.text);
         if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.'); }
         if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
-          inFlight.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error || 'Input delivery failed. Check the shared source before trying again.');
+          if (!message.ok) returnText();
+          inFlight.current = null; inFlightText.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error || 'Input delivery failed. Check the shared source before trying again.');
         }
       };
       function lost(code: number) {
         if (!current()) return;
         clearTimeout(handshake); clearInterval(heartbeat); socket.current = null;
-        resetDelivery(); setSources([]); setFrame(null); setText('');
+        returnText(); resetDelivery(); setSources([]); setFrame(null); setText('');
         setNotice('Connection lost. Check the shared source before resending any pending input.');
         setStatus(code === 1008 ? 'Sign in again to reconnect' : (code === 1002 || code === 4002) ? 'Relay protocol error · reload to reconnect' : 'Disconnected · reconnecting…');
         if (code !== 1008 && code !== 1002 && code !== 4002) retry = setTimeout(connect, 3000);
@@ -105,7 +110,11 @@ export function useRelay(server: string, token: string) {
     return true;
   }
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setReady(false); }
-  const input = (text: string, enter = true) => deliver({ type: 'input', text, enter });
+  const input = (text: string, enter = true) => {
+    if (!deliver({ type: 'input', text, enter })) return false;
+    inFlightText.current = text;
+    return true;
+  };
   const pressKey = (key: string, modifiers: string[] = []) => deliver({ type: 'key', key, modifiers });
   const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
     if (!frame || selected?.kind !== 'window') return false;
@@ -120,5 +129,5 @@ export function useRelay(server: string, token: string) {
     if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
     return deliver({ type: 'drag', frameId, points, durationMs, button: 'left' });
   };
-  return { scroll, drag, frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input };
+  return { scroll, drag, frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input, undelivered };
 }

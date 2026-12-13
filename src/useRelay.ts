@@ -4,10 +4,12 @@ import { AppState } from 'react-native';
 
 export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
 
+export type AISession = { provider: 'codex' | 'claude'; id: string; name: string };
+
 export type SharedSource = { id: string; deviceId: string; deviceName: string; name: string;
   kind: 'terminal' | 'window' | 'chat'; interactive: boolean;
   // Absent when the computer does not offer to stay unlocked.
-  keepUnlocked?: boolean };
+  keepUnlocked?: boolean; aiWorkspace?: boolean; workspaceId?: string; provider?: 'codex' | 'claude'; sessionId?: string };
 
 let requestCounter = 0;
 
@@ -22,6 +24,8 @@ export function useRelay(server: string, token: string) {
   const [sources, setSources] = useState<SharedSource[]>([]);
   const [selected, setSelected] = useState<SharedSource | null>(null);
   const [text, setText] = useState('');
+  const [sessions, setSessions] = useState<AISession[]>([]);
+  const available = useRef<SharedSource[]>([]);
   const [frame, setFrame] = useState<WindowFrame | null>(null);
   const [status, setStatus] = useState('Connecting…');
   const [ready, setReady] = useState(false);
@@ -45,7 +49,7 @@ export function useRelay(server: string, token: string) {
   function resetDelivery() {
     subscribed.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
     clearTimeout(pace.current.timer); pace.current.timer = undefined;
-    setReady(false); setPending(false);
+    setReady(false); setPending(false); setSessions([]);
   }
   useEffect(() => {
     resetDelivery(); setUndelivered(null); selection.current = null; setSelected(null); setSources([]); setText(''); setFrame(null);
@@ -92,6 +96,7 @@ export function useRelay(server: string, token: string) {
         }
         if (message.type === 'sources') {
           setDiscovering(false);
+          available.current = message.sources;
           setSources(message.sources);
           const current = selection.current;
           const updated: SharedSource | undefined = message.sources.find((source: SharedSource) => source.id === current?.id && source.deviceId === current?.deviceId);
@@ -105,7 +110,7 @@ export function useRelay(server: string, token: string) {
         if (message.type === 'subscribed' && message.deviceId === selection.current?.deviceId
           && message.sourceId === selection.current?.id) { subscribed.current = true; setReady(true); }
         if (message.type === 'frame' && subscribed.current && selection.current?.kind === 'window' && message.sourceId === selection.current?.id) setFrame(message);
-        if (message.type === 'screen' && subscribed.current && selection.current?.kind !== 'window' && message.sourceId === selection.current?.id) setText(message.text);
+        if (message.type === 'screen' && subscribed.current && selection.current?.kind !== 'window' && message.sourceId === selection.current?.id) { setText(message.text); setSessions(selection.current?.aiWorkspace ? message.sessions ?? [] : []); }
         if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.', true); }
         if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
           if (!message.ok) returnText();
@@ -116,6 +121,10 @@ export function useRelay(server: string, token: string) {
             // Later keystrokes were aimed at the same place, so they must not land somewhere else.
             queue.current = [];
             setNotice(message.error || 'Input delivery failed. Check the shared source before trying again.', true);
+          }
+          if (message.ok && message.openedSourceId && selection.current?.aiWorkspace) {
+            const opened = available.current.find(source => source.id === message.openedSourceId && source.deviceId === selection.current?.deviceId && source.workspaceId === selection.current?.id);
+            if (opened) select(opened);
           }
           pump();
         }
@@ -201,7 +210,8 @@ export function useRelay(server: string, token: string) {
     if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
     return live({ type: 'drag', frameId, points, durationMs, button: 'left' });
   };
+  const manage = (command: string) => !!selection.current?.aiWorkspace && !queue.current.length && deliver({ type: 'input', text: command, enter: true });
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
   const interactive = ready && !!selected?.interactive;
-  return { keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, discovering, pending, notice, failed, select, input, undelivered };
+  return { sessions, manage, keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, discovering, pending, notice, failed, select, input, undelivered };
 }

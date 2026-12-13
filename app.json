@@ -8,6 +8,7 @@
     ],
     "orientation": "default",
     "userInterfaceStyle": "automatic",
+    "primaryColor": "#2B3FE0",
     "android": {
       "package": "dev.remotecode.android",
       "adaptiveIcon": {

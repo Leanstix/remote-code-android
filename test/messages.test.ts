@@ -5,6 +5,7 @@ import {readRelayMessage} from '../src/relayMessages';
 const source={id:'s',deviceId:'d',name:'Editor',deviceName:'Office',kind:'window',interactive:true};
 for(const [name,value] of [
  ['null',null],['array',[]],['boolean',true],['unsupported version',{type:'ready',protocolVersion:2}],
+ ['negative input interval',{type:'ready',protocolVersion:1,inputInterval:-1}],['excessive input interval',{type:'ready',protocolVersion:1,inputInterval:60_000}],
  ['unknown message',{type:'run',command:'anything'}],['missing sources',{type:'sources'}],
  ['invalid source entry',{type:'sources',sources:[null]}],['invalid access flag',{type:'sources',sources:[{...source,interactive:'true'}]}],
  ['incomplete acknowledgment',{type:'subscribed',sourceId:'s'}],
@@ -16,7 +17,7 @@ for(const [name,value] of [
  ['non-boolean result',{type:'result',requestId:'r',ok:'yes'}],['oversized error',{type:'result',requestId:'r',ok:false,error:'x'.repeat(201)}],
 ] as const)test(`MOBILE-WIRE rejects ${name} before state mutation`,()=>{assert.throws(()=>readRelayMessage(JSON.stringify(value)));});
 for(const value of [
- {type:'ready',protocolVersion:1},{type:'sources',sources:[source]},
+ {type:'ready',protocolVersion:1},{type:'ready',protocolVersion:1,heartbeat:true,inputInterval:50},{type:'sources',sources:[source]},
  {type:'subscribed',deviceId:'d',sourceId:'s'},{type:'source.closed'},
  {type:'screen',sourceId:'s',text:''},{type:'screen',sourceId:'s',text:'First\nSecond café 😀'},
  {type:'frame',sourceId:'s',frameId:0,width:4096,height:4096,jpeg:'/9j/2Q=='},

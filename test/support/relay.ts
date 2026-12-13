@@ -26,14 +26,14 @@ export class Socket {
 }
 export const windowSource={id:'source',deviceId:'device-a',deviceName:'Office',name:'Editor',kind:'window' as const,interactive:true};
 export const frame={type:'frame',sourceId:'source',frameId:7,width:800,height:600,jpeg:'/9j/2Q=='};
-export async function fixture(t:TestContext,ready:object={},apis:('setTimeout'|'setInterval')[]=['setTimeout']){
+export async function fixture(t:TestContext,ready:object={},apis:('setTimeout'|'setInterval'|'Date')[]=['setTimeout']){
  t.mock.method(console,'error',()=>{});t.mock.timers.enable({apis});
  const previous=(globalThis as any).WebSocket;(globalThis as any).WebSocket=Socket;Socket.all=[];
  let state!:ReturnType<typeof useRelay>;let renderer!:ReactTestRenderer;
  function Harness({token='account-token'}:{token?:string}){state=useRelay('https://relay.example',token);return null;}
  await act(async()=>{renderer=create(React.createElement(Harness,{}));});
  const socket=Socket.all[0];
- await act(async()=>{socket.open();socket.message({type:'ready',protocolVersion:1,...ready});socket.message({type:'sources',sources:[windowSource]});});
+ await act(async()=>{socket.open();socket.message({type:'ready',protocolVersion:1,inputInterval:0,...ready});socket.message({type:'sources',sources:[windowSource]});});
  const select=async(source=windowSource)=>{
   await act(async()=>{state.select(source);});
   await act(async()=>{socket.message({type:'subscribed',deviceId:source.deviceId,sourceId:source.id});socket.message({...frame,sourceId:source.id});});

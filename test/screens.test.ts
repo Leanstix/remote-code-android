@@ -51,7 +51,7 @@ async function start(t: TestContext, options: { saved?: object; display?: typeof
   const type = (label: string, value: string) => act(async () => { field(label).props.onChangeText(value); });
   const connect = async (...sources: object[]) => {
     const socket = Socket.all.at(-1)!;
-    await act(async () => { socket.open(); socket.message({ type: 'ready', protocolVersion: 1 }); socket.message({ type: 'sources', sources }); });
+    await act(async () => { socket.open(); socket.message({ type: 'ready', protocolVersion: 1, inputInterval: 0 }); socket.message({ type: 'sources', sources }); });
     return socket;
   };
   const open = async (source: typeof windowSource | typeof terminal) => {

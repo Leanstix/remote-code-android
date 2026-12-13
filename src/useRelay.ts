@@ -32,9 +32,12 @@ export function useRelay(server: string, token: string) {
   const [undelivered, setUndelivered] = useState<{ text: string } | null>(null);
   const inFlightText = useRef<string | null>(null);
   const queue = useRef<Live[]>([]);
+  // The relay disconnects peers that send too often, so fast typing is joined instead.
+  const pace = useRef<{ interval: number; last: number; timer?: ReturnType<typeof setTimeout> }>({ interval: 200, last: 0 });
   function returnText() { if (inFlightText.current !== null) setUndelivered({ text: inFlightText.current }); }
   function resetDelivery() {
     subscribed.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
+    clearTimeout(pace.current.timer); pace.current.timer = undefined;
     setReady(false); setPending(false);
   }
   useEffect(() => {
@@ -62,6 +65,7 @@ export function useRelay(server: string, token: string) {
         try { message = readRelayMessage(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
         if (message.type === 'ready') {
           setStatus('Connected');
+          pace.current.interval = message.inputInterval ?? 200;
           clearTimeout(handshake); clearInterval(heartbeat);
           if (message.heartbeat) heartbeat = setInterval(() => {
             if (awaitingPong) { abandon(); return; }
@@ -124,7 +128,12 @@ export function useRelay(server: string, token: string) {
     socket.current.send(JSON.stringify({ ...payload, requestId }));
     return true;
   }
-  function pump() { if (queue.current.length && deliver(queue.current[0])) queue.current.shift(); }
+  function pump() {
+    if (!queue.current.length || inFlight.current !== null || pace.current.timer) return;
+    const wait = pace.current.last + pace.current.interval - Date.now();
+    if (wait > 0) { pace.current.timer = setTimeout(() => { pace.current.timer = undefined; pump(); }, wait); return; }
+    if (deliver(queue.current[0])) { queue.current.shift(); pace.current.last = Date.now(); }
+  }
   function live(action: Live, repeated = false) {
     if (!subscribed.current || !selection.current?.interactive) return false;
     const waiting = queue.current, last = waiting.at(-1);
@@ -139,7 +148,7 @@ export function useRelay(server: string, token: string) {
     return true;
   }
   const input = (text: string, enter = true) => {
-    if (!deliver({ type: 'input', text, enter })) return false;
+    if (queue.current.length || !deliver({ type: 'input', text, enter })) return false; // Never overtake waiting keystrokes.
     inFlightText.current = text;
     return true;
   };
@@ -155,7 +164,7 @@ export function useRelay(server: string, token: string) {
     return live({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY });
   };
   const drag = (points: { x: number; y: number }[], durationMs: number, frameId = frame?.frameId) => {
-    if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
+    if (!frame || selected?.kind !== 'window' || frameId === undefined || queue.current.length) return false;
     return deliver({ type: 'drag', frameId, points, durationMs, button: 'left' });
   };
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }

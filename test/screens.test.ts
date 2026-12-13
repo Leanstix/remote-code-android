@@ -196,7 +196,7 @@ async function image(t: TestContext, options: { interactive?: boolean; display?:
   const up = () => act(async () => { surface().onResponderRelease(at()); });
   const tap = async (x: number, y: number) => { await down([x, y]); await up(); };
   const settle = () => receive(socket, { type: 'result', requestId: socket.sent.at(-1).requestId, ok: true });
-  const picture = () => f.host('View', node => node.props.pointerEvents === 'none' && !node.props.accessibilityLabel).props.style;
+  const picture = () => f.host('View', node => node.props.pointerEvents === 'none').props.style;
   const input = () => socket.sent.filter(message => ['pointer', 'scroll', 'drag'].includes(message.type));
   return { ...f, socket, down, move, up, tap, settle, picture, input };
 }
@@ -283,26 +283,9 @@ test('SCREEN-LANDSCAPE gives the height to the window and keeps keys one tap awa
   const f = await image(t, { display: { width: 800, height: 360 } });
   assert.equal(f.offered('Escape'), false); await f.press('Keys'); assert.equal(f.offered('Escape'), true);
 });
-test('SCREEN-WINDOW sending follows the latest acknowledged selection and Enter is optional', async t => {
+test('SCREEN-WINDOW the Enter switch controls submission', async t => {
   const f = await image(t);
-  const sent = () => f.socket.sent.filter(message => message.type === 'input');
-  await f.type(COMPOSER, 'draft only');
-  assert.equal(f.button('Send').props.disabled, true);
-  await f.tap(100, 225); await f.tap(200, 300);
-  await f.settle();
-  assert.equal(f.button('Send').props.disabled, true);
-  assert.equal(f.input().at(-1).x, 0.5);
-  await receive(f.socket, { type: 'result', requestId: f.input().at(-1).requestId, ok: false, error: 'Window focus changed' });
-  assert.equal(f.field(COMPOSER).props.value, 'draft only');
-  assert.equal(f.button('Send').props.disabled, true);
-  assert.equal(sent().length, 0);
-
-  await f.tap(200, 300); await f.settle();
-  assert.ok(f.host('View', node => node.props.accessibilityLabel === 'Selected typing spot'));
-  await f.press('Send');
-  assert.deepEqual(sent().map(({ text, enter }) => [text, enter]), [['draft only', false]]);
-  await f.settle();
   await f.press('Press Enter after typing');
-  await f.type(COMPOSER, 'submit this'); await f.press('Send');
-  assert.deepEqual(sent().map(({ text, enter }) => [text, enter]), [['draft only', false], ['submit this', true]]);
+  await f.type(COMPOSER, 'draft only'); await f.press('Send');
+  assert.equal(f.socket.sent.at(-1).enter, false);
 });

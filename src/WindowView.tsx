@@ -7,7 +7,6 @@ import { FIT, MAX_SCALE, inside, pictureSize, settle, toPicture, zoomAt, type Po
 type Props = {
   frame: WindowFrame | null;
   interactive: boolean;
-  target: Point | null;
   sideways: boolean;
   onPointer(x: number, y: number, button: 'left' | 'right'): void;
   onScroll(x: number, y: number, deltaX: number, deltaY: number): void;
@@ -18,7 +17,7 @@ type Gesture = { kind: 'press' | 'drag' | 'pan' | 'scroll' | 'pinch' | 'done'; c
 // Room under a zoomed picture, so the view buttons never hide its last rows.
 const STEP = 1.5, SCROLL = 24, BELOW = 64;
 
-export function WindowView({ frame, interactive, target, sideways, onPointer, onScroll, onDrag }: Props) {
+export function WindowView({ frame, interactive, sideways, onPointer, onScroll, onDrag }: Props) {
   const [room, setRoom] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Position>(FIT);
   const [selecting, setSelecting] = useState(false);
@@ -119,8 +118,6 @@ export function WindowView({ frame, interactive, target, sideways, onPointer, on
       {frame ? <View pointerEvents="none" style={{ position: 'absolute', left: shown.x, top: shown.y, ...size }}>
         <Image source={{ uri: `data:image/jpeg;base64,${frame.jpeg}` }} fadeDuration={0} style={size} /></View>
         : <Text style={s.waiting}>Waiting for the picture from your computer…</Text>}
-      {frame && interactive && target && <View pointerEvents="none" accessible accessibilityRole="image" accessibilityLabel="Selected typing spot"
-        style={[s.windowTarget, { left: shown.x + target.x * size.width - 9, top: shown.y + target.y * size.height - 9 }]} />}
     </View>
     <View style={[s.tools, sideways && s.toolsSideways]}>
       {interactive && <Pressable style={[s.tool, selecting && s.active]} accessibilityRole="button" accessibilityState={{ selected: selecting }}

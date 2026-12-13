@@ -10,7 +10,7 @@ test('MOBILE-AUTH credentials are sent in the first message over WSS',async t=>{
 });
 
 test('MOBILE-PENDING input is atomic and only the matching acknowledgment can release it',async t=>{
- const f=await fixture(t);await f.select();await f.selectField();let results:boolean[]=[];
+ const f=await fixture(t);await f.select();let results:boolean[]=[];
  await act(async()=>{results=[f.state.input('one\ntwo',false),f.state.input('again'),f.state.pressKey('Enter')];});
  // A second message is refused; a key waits behind the first and is dropped if that fails.
  assert.deepEqual(results,[true,false,true]);assert.equal(f.state.pending,true);

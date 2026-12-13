@@ -1,5 +1,4 @@
 import {readRelayMessage} from './relayMessages';
-import type { Point } from './viewport';
 import { useEffect, useRef, useState } from 'react';
 
 export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
@@ -16,9 +15,6 @@ type Live = { type: 'input'; text: string; enter: false } | { type: 'key'; key: 
   | { type: 'pointer'; frameId: number; x: number; y: number; button: 'left' | 'right' }
   | { type: 'scroll'; frameId: number; x: number; y: number; deltaX: number; deltaY: number }
   | { type: 'keepUnlocked'; on: boolean };
-type Action = Live | { type: 'input'; text: string; enter: boolean }
-  | { type: 'drag'; frameId: number; points: Point[]; durationMs: number; button: 'left' };
-type WindowTarget = { action: Action; point: Point };
 
 export function useRelay(server: string, token: string) {
   const [sources, setSources] = useState<SharedSource[]>([]);
@@ -28,15 +24,13 @@ export function useRelay(server: string, token: string) {
   const [status, setStatus] = useState('Connecting…');
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
-  const [windowTarget, setWindowTarget] = useState<Point | null>(null);
   const [notice, setNoticeText] = useState('');
   const [failed, setFailed] = useState(false);
   function setNotice(text: string, failed = false) { setNoticeText(text); setFailed(failed); }
   const socket = useRef<WebSocket | null>(null);
   const selection = useRef<SharedSource | null>(null);
   const subscribed = useRef(false);
-  const inFlight = useRef<{ requestId: string; action: Action } | null>(null);
-  const requestedTarget = useRef<WindowTarget | null>(null);
+  const inFlight = useRef<string | null>(null);
   // Text whose delivery failed or is unknown, returned to the composer but never resent automatically.
   const [undelivered, setUndelivered] = useState<{ text: string } | null>(null);
   const inFlightText = useRef<string | null>(null);
@@ -45,12 +39,7 @@ export function useRelay(server: string, token: string) {
   // The relay disconnects peers that send too often, so fast typing is joined instead.
   const pace = useRef<{ interval: number; last: number; timer?: ReturnType<typeof setTimeout> }>({ interval: 200, last: 0 });
   function returnText() { if (inFlightText.current !== null) setUndelivered({ text: inFlightText.current }); }
-  function selectWindowPoint(target: WindowTarget | null) {
-    requestedTarget.current = target;
-    setWindowTarget(null);
-  }
   function resetDelivery() {
-    selectWindowPoint(null);
     subscribed.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
     clearTimeout(pace.current.timer); pace.current.timer = undefined;
     setReady(false); setPending(false);
@@ -94,7 +83,6 @@ export function useRelay(server: string, token: string) {
           const updated: SharedSource | undefined = message.sources.find((source: SharedSource) => source.id === current?.id && source.deviceId === current?.deviceId);
           if (updated) {
             if (updated.kind !== current?.kind) { resetDelivery(); setText(''); setFrame(null); }
-            if (!updated.interactive) selectWindowPoint(null);
             selection.current = updated;
             setSelected(updated);
             if (!subscribed.current) ws.send(JSON.stringify({ type: 'subscribe', deviceId: updated.deviceId, sourceId: updated.id }));
@@ -105,12 +93,7 @@ export function useRelay(server: string, token: string) {
         if (message.type === 'frame' && subscribed.current && selection.current?.kind === 'window' && message.sourceId === selection.current?.id) setFrame(message);
         if (message.type === 'screen' && subscribed.current && selection.current?.kind === 'terminal' && message.sourceId === selection.current?.id) setText(message.text);
         if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.', true); }
-        const delivery = inFlight.current;
-        if (message.type === 'result' && message.requestId === delivery?.requestId) {
-          const { action } = delivery;
-          const target = requestedTarget.current;
-          if (message.ok && target?.action === action) setWindowTarget(target.point);
-          if (!message.ok && action.type !== 'keepUnlocked') selectWindowPoint(null);
+        if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
           if (!message.ok) returnText();
           const typed = inFlightText.current !== null;
           inFlight.current = null; inFlightText.current = null; setPending(false);
@@ -142,10 +125,11 @@ export function useRelay(server: string, token: string) {
     resetDelivery(); selection.current = source; setSelected(source); setText(''); setFrame(null); setNotice('');
     socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id }));
   }
-  function deliver(payload: Action) {
+  function deliver(payload: object) {
     if (!subscribed.current || !selection.current?.interactive || inFlight.current !== null || socket.current?.readyState !== WebSocket.OPEN) return false;
-    const requestId = `${Date.now()}-${++requestCounter}`; inFlight.current = { requestId, action: payload };
-    done.current = payload.type !== 'keepUnlocked' ? '' : payload.on ? 'Your computer stays unlocked while this window is shared. Anyone at it can use it.' : 'Your computer can lock itself again.';
+    const requestId = `${Date.now()}-${++requestCounter}`; inFlight.current = requestId;
+    const { type, on } = payload as { type: string; on?: boolean };
+    done.current = type !== 'keepUnlocked' ? '' : on ? 'Your computer stays unlocked while this window is shared. Anyone at it can use it.' : 'Your computer can lock itself again.';
     setPending(true);
     socket.current.send(JSON.stringify({ ...payload, requestId }));
     return true;
@@ -170,7 +154,6 @@ export function useRelay(server: string, token: string) {
     return true;
   }
   const input = (text: string, enter = true) => {
-    if (selection.current?.kind === 'window' && !windowTarget) return false;
     if (queue.current.length || !deliver({ type: 'input', text, enter })) return false; // Never overtake waiting keystrokes.
     inFlightText.current = text;
     return true;
@@ -181,26 +164,17 @@ export function useRelay(server: string, token: string) {
   const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
     if (!frame || selected?.kind !== 'window') return false;
     if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return false;
-    const action = { type: 'pointer', frameId: frame.frameId, x, y, button } as const;
-    if (!live(action)) return false;
-    selectWindowPoint(button === 'left' ? { action, point: { x, y } } : null);
-    return true;
+    return live({ type: 'pointer', frameId: frame.frameId, x, y, button });
   };
   const scroll = (x: number, y: number, deltaX: number, deltaY: number) => {
     if (!frame || selected?.kind !== 'window') return false;
-    if (!live({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY })) return false;
-    selectWindowPoint(null);
-    return true;
+    return live({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY });
   };
   const drag = (points: { x: number; y: number }[], durationMs: number, frameId = frame?.frameId) => {
     if (!frame || selected?.kind !== 'window' || frameId === undefined || queue.current.length) return false;
-    const action = { type: 'drag', frameId, points, durationMs, button: 'left' } as const;
-    const point = points.at(-1);
-    if (!point || !deliver(action)) return false;
-    selectWindowPoint({ action, point });
-    return true;
+    return deliver({ type: 'drag', frameId, points, durationMs, button: 'left' });
   };
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
   const interactive = ready && !!selected?.interactive;
-  return { windowTarget, keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, pending, notice, failed, select, input, undelivered };
+  return { keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, pending, notice, failed, select, input, undelivered };
 }

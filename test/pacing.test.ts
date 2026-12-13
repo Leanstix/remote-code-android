@@ -32,8 +32,6 @@ for (const [name, ready, interval] of [['the interval the relay asks for', { inp
 
 test('MOBILE-PACE a message or drag never overtakes waiting keystrokes', async t => {
   const p = await paced(t, { inputInterval: 50 });
-  await p.f.selectField();
-  await p.tick(50);
   await act(async () => { p.f.state.type('a'); });
   await p.answer();
   await act(async () => { p.f.state.type('b'); });
@@ -42,7 +40,7 @@ test('MOBILE-PACE a message or drag never overtakes waiting keystrokes', async t
   await p.tick(50);
   await p.answer();
   await act(async () => { assert.equal(p.f.state.input('message'), true); });
-  assert.deepEqual(p.input().filter(message => message.type === 'input').map(message => message.text), ['a', 'b', 'message']);
+  assert.deepEqual(p.input().map(message => message.text), ['a', 'b', 'message']);
 });
 
 test('MOBILE-PACE keystrokes still waiting are dropped when the session changes', async t => {

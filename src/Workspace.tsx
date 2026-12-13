@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Text, TextInput, View, Pressable, ScrollView, Switch } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { BackHandler, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { Session } from './api';
 import { useRelay } from './useRelay';
 import { styles as s } from './theme';
@@ -8,46 +8,64 @@ import { Shortcuts } from './Shortcuts';
 
 export function Workspace({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const relay = useRelay(session.server, session.token);
+  const { selected, interactive } = relay;
+  const sideways = useWindowDimensions().height < 480;
   const [draft, setDraft] = useState('');
   const [enter, setEnter] = useState(true);
+  const [keys, setKeys] = useState(!sideways);
+  const output = useRef<ComponentRef<typeof ScrollView>>(null);
+  const following = useRef(true);
+  const windowSelected = selected?.kind === 'window', connected = relay.status === 'Connected';
   useEffect(() => { if (relay.undelivered) setDraft(current => current || relay.undelivered!.text); }, [relay.undelivered]);
-  const windowSelected = relay.selected?.kind === 'window';
-  const enabled = relay.ready && relay.selected?.interactive && !relay.pending;
-  return <View style={s.content}>
-    <View style={s.row}><Text style={s.brand}>Remote Code ↗</Text><Pressable accessibilityRole="button" onPress={onLogout}>
-      <Text style={s.small}>Sign out</Text></Pressable></View>
-    <Text style={s.small}>{relay.status}</Text>
-    {relay.selected ? <>
-      <Pressable accessibilityRole="button" onPress={relay.clear}><Text style={s.subtitle}>‹ Shared sources</Text></Pressable>
-      <Text style={s.heading}>{relay.selected.name}</Text><Text style={s.small}>{relay.selected.deviceName}
-        {' · '}{relay.selected.interactive ? 'Interactive' : 'View only'}</Text>
-      {windowSelected ? <WindowView frame={relay.frame} interactive={relay.ready && !!relay.selected?.interactive} busy={relay.pending} onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag} /> : <ScrollView style={{ flex: 1, backgroundColor: '#0b1210', borderRadius: 12 }}>
-        <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for output…'}</Text></ScrollView>
+  useEffect(() => { following.current = true; }, [selected?.id, selected?.deviceId]);
+  const viewing = !!selected;
+  useEffect(() => {
+    if (!viewing) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { relay.clear(); return true; });
+    return () => back.remove();
+  }, [viewing]);
+  const connection = <View style={s.status}><View style={[s.dot, !connected && s.dotOffline]} /><Text style={s.small}>{relay.status}</Text></View>;
+
+  if (!selected) return <ScrollView contentContainerStyle={s.list}>
+    <View style={s.row}><View><Text style={s.brand}>Remote Code</Text>{connection}</View>
+      <Pressable style={s.chip} accessibilityRole="button" onPress={onLogout}><Text style={s.chipText}>Sign out</Text></Pressable></View>
+    {relay.notice ? <Text style={relay.failed ? s.failure : s.small}>{relay.notice}</Text> : null}
+    <Text style={s.title}>Shared now</Text>
+    {relay.sources.length === 0 && <View style={s.card}><Text style={s.heading}>Nothing shared yet</Text>
+      <Text style={s.subtitle}>On your computer, start your assistant inside tmux, then run:</Text>
+      <Text style={s.code} selectable>{'remote-code panes\nremote-code share --pane %0 --interactive'}</Text>
+      <Text style={s.small}>Pair the computer on the website first. To share a whole window, run remote-code windows.</Text></View>}
+    {relay.sources.map(source => <Pressable key={source.deviceId + source.id} style={({ pressed }) => [s.card, pressed && s.active]}
+      accessibilityRole="button" onPress={() => relay.select(source)}><Text style={s.heading}>{source.name}</Text>
+      <Text style={s.small}>{source.deviceName} · {source.kind === 'window' ? 'Window' : 'Terminal'}{source.interactive ? '' : ' · View only'}</Text></Pressable>)}
+  </ScrollView>;
+
+  return <View style={s.session}>
+    <View style={[s.bar, sideways && s.barSideways]}>
+      <Pressable style={s.back} accessibilityRole="button" accessibilityLabel="Back to shared list" onPress={relay.clear}><Text style={s.backText}>‹</Text></Pressable>
+      <View style={s.name}><Text style={s.sessionName} numberOfLines={1}>{selected.name}</Text>
+        {!sideways || !relay.ready ? <Text style={s.small} numberOfLines={1}>{selected.deviceName}{' · '}{!relay.ready ? connected ? 'Opening…' : relay.status : interactive ? 'Live' : 'Live · View only'}</Text> : null}</View>
+      {interactive && <Pressable style={[s.chip, keys && s.active]} accessibilityRole="button" accessibilityState={{ selected: keys }} onPress={() => setKeys(value => !value)}>
+        <Text style={s.chipText}>Keys</Text></Pressable>}
+    </View>
+    {windowSelected ? <WindowView key={selected.deviceId + selected.id} frame={relay.frame} interactive={interactive} sideways={sideways}
+      onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag} />
+      : <ScrollView ref={output} style={s.stage} scrollEventThrottle={100} keyboardShouldPersistTaps="handled"
+        onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 40; }}
+        onContentSizeChange={() => { if (following.current) output.current?.scrollToEnd({ animated: false }); }}>
+        <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for terminal output…'}</Text></ScrollView>
       </ScrollView>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {['Up', 'Down', 'Left', 'Right', 'Tab', 'Space', 'Enter', 'Escape', 'C-c'].map(key =>
-          <Pressable key={key} style={[s.card, { padding: 10 }, !enabled && s.disabled]} disabled={!enabled}
-            accessibilityRole="button" onPress={() => relay.pressKey(key)}><Text style={s.small}>{key === 'C-c' ? (windowSelected ? 'Ctrl+C' : 'Interrupt') : key}</Text></Pressable>)}
-      </View>
-      <Shortcuts enabled={!!enabled} onKey={relay.pressKey} />
-      <View style={s.row}><TextInput multiline autoCorrect={false} autoCapitalize="none" spellCheck={false} style={[s.field, { flex: 1, minHeight:80, maxHeight:160, textAlignVertical:'top' }]} value={draft} onChangeText={setDraft}
-        placeholder="Answer or send a follow-up…" placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
-        editable={!!enabled} maxLength={8000} />
-        <Pressable style={[s.button, (!enabled || !draft) && s.disabled]} disabled={!enabled || !draft}
-          accessibilityRole="button" onPress={() => { if (relay.input(draft, windowSelected ? enter : true)) setDraft(''); }}><Text style={s.buttonText}>Send ↵</Text></Pressable>
-      </View>{windowSelected && relay.selected.interactive && <View style={s.row}><Text style={s.small}>Press Enter after typing</Text>
-        <Switch value={enter} onValueChange={setEnter} accessibilityLabel="Press Enter after typing" /></View>}
-      <Text style={s.small}>{relay.notice || (windowSelected
-        ? relay.selected.interactive ? 'Tap a field before typing. Long-press for a right click.' : 'This window is shared for viewing.'
-        : 'Sending types into the selected terminal and presses Enter.')}</Text>
-    </> : <ScrollView contentContainerStyle={{ gap: 12 }}>
-      <Text style={s.title}>Shared sources</Text>
-      {relay.sources.length === 0 && <View style={s.card}><Text style={s.heading}>Waiting for your workstation</Text>
-        <Text style={s.subtitle}>On your computer, run remote-code windows and share an application with remote-code share --window WINDOW_ID.</Text>
-        <Text style={s.small}>Add --interactive to allow remote input. Pair the workstation through the website first.</Text></View>}
-      {relay.sources.map(source => <Pressable key={source.deviceId + source.id} style={s.card}
-        accessibilityRole="button" onPress={() => relay.select(source)}><Text style={s.heading}>{source.name} →</Text>
-        <Text style={s.small}>{source.deviceName} · {source.interactive ? 'Interactive' : 'View only'}</Text></Pressable>)}
-    </ScrollView>}
+    {relay.notice ? <Text accessibilityLiveRegion="polite" style={relay.failed ? s.failure : s.delivered}>{relay.notice}</Text> : null}
+    {interactive && keys && <Shortcuts terminal={!windowSelected} onKey={relay.pressKey} />}
+    {relay.ready && !interactive ? <Text style={s.viewOnly}>View only. Share it again with --interactive to type and tap.</Text>
+      : <View style={s.composer}>
+        <TextInput multiline autoCorrect={false} autoCapitalize="none" spellCheck={false} style={s.message} value={draft} onChangeText={setDraft}
+          placeholder={windowSelected ? 'Type into the window…' : 'Write a message…'} placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
+          editable={interactive} maxLength={8000} />
+        {windowSelected && <Pressable style={[s.enter, enter && s.active]} accessibilityRole="switch" accessibilityLabel="Press Enter after typing"
+          accessibilityState={{ checked: enter }} onPress={() => setEnter(value => !value)}><Text style={s.chipText}>{enter ? 'then ↵' : 'no ↵'}</Text></Pressable>}
+        <Pressable style={[s.send, (!interactive || relay.pending || !draft) && s.disabled]} disabled={!interactive || relay.pending || !draft}
+          accessibilityRole="button" onPress={() => { if (relay.input(draft, windowSelected ? enter : true)) setDraft(''); }}><Text style={s.buttonText}>Send</Text></Pressable>
+      </View>}
   </View>;
 }

@@ -4,39 +4,45 @@ import { styles as s } from './theme';
 const modifiers = [['Primary', 'Ctrl / ⌘'], ['Control', 'Ctrl'], ['Alt', 'Alt'], ['Shift', 'Shift'], ['Meta', '⌘ / Win']];
 const special = ['Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
   ...Array.from({length:12}, (_, index) => `F${index + 1}`)];
-const quick = [['Select all', 'A'], ['Copy', 'C'], ['Paste', 'V'], ['Undo', 'Z'], ['Save', 'S'], ['Find', 'F']];
-export function Shortcuts({enabled, onKey}:{enabled:boolean;onKey(key:string,modifiers?:string[]):void}) {
+const navigation = [['Enter', 'Enter ↵'], ['Escape', 'Esc'], ['Up', '↑'], ['Down', '↓'], ['Tab', 'Tab'], ['Left', '←'], ['Right', '→'], ['Space', 'Space']];
+const quick: [string, string, string[]][] = [['Select all', 'A', ['Primary']], ['Copy', 'C', ['Primary']], ['Paste', 'V', ['Primary']],
+  ['Undo', 'Z', ['Primary']], ['Save', 'S', ['Primary']], ['Find', 'F', ['Primary']], ['Command palette', 'P', ['Primary', 'Shift']]];
+
+type Props = { terminal: boolean; onKey(key: string, modifiers?: string[]): void };
+export function Shortcuts({ terminal, onKey }: Props) {
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState('A');
   const [selected, setSelected] = useState(['Primary']);
   const valid = /^[A-Z0-9]$/.test(key) || special.includes(key);
-  function send(key:string, mods:string[]) { onKey(key, mods); setOpen(false); }
+  const button = (name: string, label: string, press: () => void) =>
+    <Pressable key={name} style={({ pressed }) => [s.key, pressed && s.active]} accessibilityRole="button" accessibilityLabel={name} onPress={press}>
+      <Text style={s.keyText}>{label}</Text></Pressable>;
   return <>
-    <Pressable disabled={!enabled} accessibilityRole="button" onPress={() => setOpen(true)} style={!enabled && s.disabled}>
-      <Text style={s.subtitle}>Keyboard shortcuts</Text>
-    </Pressable>
+    {/* Taps must reach the keys while the phone keyboard is open. */}
+    <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={s.keys} contentContainerStyle={s.keyRow}>
+      {navigation.map(([value, label]) => button(value, label, () => onKey(value)))}
+      {button(terminal ? 'Interrupt' : 'Ctrl+C', terminal ? 'Interrupt' : 'Ctrl+C', () => onKey('C-c'))}
+      {!terminal && quick.map(([label, value, held]) => button(label, label, () => onKey(value, held)))}
+      {button('Other keys', 'Other keys…', () => setOpen(true))}
+    </ScrollView>
     <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-      <ScrollView style={s.content} contentContainerStyle={{gap:16,paddingBottom:40}} keyboardShouldPersistTaps="handled">
-        <Text style={s.heading}>Keyboard shortcuts</Text>
-        <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{quick.map(([label,key]) =>
-          <Pressable key={label} style={s.card} disabled={!enabled} accessibilityRole="button" onPress={() => send(key,['Primary'])}>
-            <Text style={s.small}>{label}</Text></Pressable>)}
-          <Pressable style={s.card} disabled={!enabled} accessibilityRole="button" onPress={() => send('P',['Primary','Shift'])}>
-            <Text style={s.small}>Command palette</Text></Pressable>
-        </View>
-        <Text style={s.small}>Letter or number</Text>
-        <TextInput style={s.field} value={key} onChangeText={value => setKey(value.toUpperCase())} maxLength={1}
-          autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Shortcut key" />
-        <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{special.map(value =>
-          <Pressable key={value} style={[s.card,key === value && {borderColor:'#76e8a1'}]} accessibilityRole="button"
-            accessibilityState={{selected:key===value}} onPress={() => setKey(value)}><Text style={s.small}>{value}</Text></Pressable>)}</View>
-        <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{modifiers.map(([value,label]) =>
-          <Pressable key={value} style={[s.card,selected.includes(value) && {borderColor:'#76e8a1'}]} accessibilityRole="checkbox"
+      <ScrollView style={s.screen} contentContainerStyle={s.form} keyboardShouldPersistTaps="handled">
+        <Text style={s.heading}>Send a key combination</Text>
+        <Text style={s.subtitle}>Hold</Text>
+        <View style={s.wrap}>{modifiers.map(([value, label]) =>
+          <Pressable key={value} style={[s.key, selected.includes(value) && s.active]} accessibilityRole="checkbox"
             accessibilityState={{checked:selected.includes(value)}} onPress={() => setSelected(current => current.includes(value)
-              ? current.filter(item => item !== value) : [...current,value])}><Text style={s.small}>{label}</Text></Pressable>)}</View>
-        <Pressable style={[s.button,(!valid || !enabled) && s.disabled]} disabled={!valid || !enabled} accessibilityRole="button"
-          onPress={() => send(key, selected)}><Text style={s.buttonText}>Send shortcut</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => setOpen(false)}><Text style={s.subtitle}>Close</Text></Pressable>
+              ? current.filter(item => item !== value) : [...current,value])}><Text style={s.keyText}>{label}</Text></Pressable>)}</View>
+        <Text style={s.subtitle}>Press a letter or number</Text>
+        <TextInput style={s.field} value={key.length === 1 ? key : ''} onChangeText={value => setKey(value.toUpperCase())} maxLength={1}
+          autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Shortcut key" />
+        <Text style={s.subtitle}>Or another key</Text>
+        <View style={s.wrap}>{special.map(value =>
+          <Pressable key={value} style={[s.key, key === value && s.active]} accessibilityRole="button"
+            accessibilityState={{selected:key===value}} onPress={() => setKey(value)}><Text style={s.keyText}>{value}</Text></Pressable>)}</View>
+        <Pressable style={[s.button,!valid && s.disabled]} disabled={!valid} accessibilityRole="button"
+          onPress={() => { onKey(key, selected); setOpen(false); }}><Text style={s.buttonText}>Send shortcut</Text></Pressable>
+        <Pressable style={s.quiet} accessibilityRole="button" onPress={() => setOpen(false)}><Text style={s.subtitle}>Close</Text></Pressable>
       </ScrollView>
     </Modal>
   </>;

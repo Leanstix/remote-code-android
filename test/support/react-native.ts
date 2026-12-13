@@ -14,3 +14,9 @@ const unlocked = () => { if (storage.locked) throw new Error('Keystore locked');
 export const getItemAsync = async (key: string) => { unlocked(); return storage.items.get(key) ?? null; };
 export const setItemAsync = async (key: string, value: string) => { unlocked(); storage.items.set(key, value); };
 export const deleteItemAsync = async (key: string) => { unlocked(); storage.items.delete(key); };
+export const display = { width: 400, height: 800 };
+export const useWindowDimensions = () => display;
+export const backHandlers: (() => boolean)[] = [];
+export const BackHandler = { addEventListener: (_name: string, handler: () => boolean) => {
+  backHandlers.push(handler); return { remove: () => { backHandlers.splice(backHandlers.indexOf(handler), 1); } };
+} };

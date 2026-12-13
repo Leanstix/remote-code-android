@@ -20,7 +20,7 @@ export function SignIn({ onSession }: { onSession: (session: Session) => Promise
     finally { setBusy(false); }
   }
   return <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-    <Text style={s.brand}>Remote Code ↗</Text><Text style={s.title}>Your workstation.{ '\n' }Within reach.</Text>
+    <Text style={s.brand}>Remote Code</Text><Text style={[s.title, { fontSize: 34 }]}>Your workstation.{ '\n' }Within reach.</Text>
     <Text style={s.subtitle}>Sign in with the account you created on the website.</Text>
     <View><Text style={s.label}>Server URL</Text><TextInput style={s.field} value={server} onChangeText={setServer}
       autoCapitalize="none" keyboardType="url" placeholder="https://your-server.example" placeholderTextColor="#789080" accessibilityLabel="Server URL" /></View>

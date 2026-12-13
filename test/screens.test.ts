@@ -186,7 +186,7 @@ test('SCREEN-BACK returning to the list stops showing the session', async t => {
 test('SCREEN-SHORTCUTS quick and custom combinations are sent and invalid keys are blocked', async t => {
   const f = await start(t, { saved }); const socket = await f.open(windowSource);
   const settle = () => receive(socket, { type: 'result', requestId: socket.sent.at(-1).requestId, ok: true });
-  await f.press('Command palette');
+  await f.press('Keys'); await f.press('Command palette');
   assert.deepEqual([socket.sent.at(-1).key, socket.sent.at(-1).modifiers], ['P', ['Primary', 'Shift']]); await settle();
   await f.press('More keys');
   await f.type('Shortcut key', '$'); assert.ok(f.offered('Send Ctrl / ⌘ + Shift + P'), 'A key that cannot be sent is not accepted');
@@ -279,7 +279,7 @@ test('SCREEN-DRAG a drag is sent only in drag mode and is cancelled outside the 
 });
 test('SCREEN-QUEUE quick taps wait their turn, and a refusal drops the rest and says why', async t => {
   const f = await image(t);
-  await f.tap(200, 300); await f.press('Enter'); await f.press('Escape');
+  await f.press('Keys'); await f.tap(200, 300); await f.press('Enter'); await f.press('Escape');
   const sent = () => f.socket.sent.filter(message => message.requestId).map(message => message.key ?? message.type);
   assert.deepEqual(sent(), ['pointer']); await f.settle(); assert.deepEqual(sent(), ['pointer', 'Enter']);
   await receive(f.socket, { type: 'result', requestId: f.socket.sent.at(-1).requestId, ok: false, error: 'The window is behind another window' });

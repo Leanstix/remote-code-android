@@ -55,3 +55,7 @@ See the [shared test catalogue and pending device/desktop acceptance cases](http
 ## License
 
 License selection is pending. No open-source license has been granted yet.
+
+## Combined AI workspace
+
+Open a shared **AI workspace** to start **New Claude Code** or **New Codex** directly on the phone, or choose an existing conversation. Each opens its own transcript and composer. Use **AI workspace** in the header to return, switch providers, or close an unused share. The project is shared once from the computer; individual conversations do not need to be selected in VS Code.

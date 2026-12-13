@@ -1,38 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Image, ScrollView, Text, Vibration, View, type GestureResponderEvent } from 'react-native';
 import type { WindowFrame } from './useRelay';
-import { styles as s } from './theme';
+import { useTheme } from './theme';
+import { Button, Choice } from './ui';
 import { FIT, MAX_SCALE, inside, pictureSize, settle, toPicture, zoomAt, type Point, type Size, type View as Position } from './viewport';
 
 type Props = {
   frame: WindowFrame | null;
   interactive: boolean;
   sideways: boolean;
+  // What the rest of the session adds beside or below the picture.
+  children: ReactNode;
   onPointer(x: number, y: number, button: 'left' | 'right', frameId: number): void;
   onScroll(x: number, y: number, deltaX: number, deltaY: number): void;
   onDrag(points: Point[], durationMs: number, frameId: number): void;
 };
 type Gesture = { kind: 'press' | 'drag' | 'pan' | 'scroll' | 'pinch' | 'done'; corner: Point; start: Point; last: Point; started: number;
   frameId: number; points: Point[]; outside: boolean; rest: Point; pinch?: { view: Position; middle: Point; spread: number }; hold?: ReturnType<typeof setTimeout> };
-// Room under a zoomed picture, so the view buttons never hide its last rows.
-const STEP = 1.5, SCROLL = 24, BELOW = 64;
+type Mode = 'use' | 'drag' | 'look';
+const STEP = 1.5, SCROLL = 24;
 
-export function WindowView({ frame, interactive, sideways, onPointer, onScroll, onDrag }: Props) {
+export function WindowView({ frame, interactive, sideways, onPointer, onScroll, onDrag, children }: Props) {
+  const { s } = useTheme();
   const [room, setRoom] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Position>(FIT);
-  const [selecting, setSelecting] = useState(false);
+  const [mode, setMode] = useState<Mode>('use');
+  const looking = mode === 'look', selecting = mode === 'drag';
   const [notice, setNotice] = useState('');
   const gesture = useRef<Gesture | null>(null);
   const picture = { width: frame?.width ?? 1, height: frame?.height ?? 1 };
   const measured = room.width > 0 && room.height > 0;
-  const shown = measured ? settle(view, room, picture, BELOW) : FIT;
+  const shown = measured ? settle(view, room, picture) : FIT;
   const size = measured ? pictureSize(shown.scale, room, picture) : { width: 0, height: 0 };
   const zoomed = shown.scale > 1;
   useEffect(() => cancel, [frame?.sourceId, frame?.width, frame?.height, interactive]);
 
   function cancel() { clearTimeout(gesture.current?.hold); gesture.current = null; }
-  const locate = (position: Point) => toPicture(position, view, room, picture, BELOW);
-  const zoom = (factor: number) => setView(zoomAt(view, shown.scale * factor, { x: room.width / 2, y: room.height / 2 }, room, picture, BELOW));
+  const locate = (position: Point) => toPicture(position, view, room, picture);
+  const zoom = (factor: number) => setView(zoomAt(view, shown.scale * factor, { x: room.width / 2, y: room.height / 2 }, room, picture));
   function fingers(event: GestureResponderEvent, corner: Point) {
     return event.nativeEvent.touches.map(touch => ({ x: touch.pageX - corner.x, y: touch.pageY - corner.y }));
   }
@@ -52,10 +57,10 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
     const next: Gesture = { kind: 'press', corner: { x: pageX - locationX, y: pageY - locationY }, start: position, last: position, started: Date.now(),
       frameId: frame!.frameId, points: [spot], outside: !inside(spot), rest: { x: 0, y: 0 } };
     gesture.current = next;
-    if (interactive && !selecting) next.hold = setTimeout(() => {
+    if (interactive && mode === 'use') next.hold = setTimeout(() => {
       if (gesture.current !== next || next.kind !== 'press') return;
       next.kind = 'done';
-      if (!next.outside) onPointer(spot.x, spot.y, 'right', next.frameId);
+      if (!next.outside) { Vibration.vibrate(15); onPointer(spot.x, spot.y, 'right', next.frameId); }
     }, 500);
   }
   function move(event: GestureResponderEvent) {
@@ -66,8 +71,8 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
       if (touches.length < 2) return;
       // Measured from where the pinch began, so the picture cannot drift away from the fingers.
       const { view: first, middle, spread } = current.pinch!, now = grip(touches);
-      const grown = zoomAt(first, first.scale * now.spread / spread, middle, room, picture, BELOW);
-      setView(settle({ ...grown, x: grown.x + now.middle.x - middle.x, y: grown.y + now.middle.y - middle.y }, room, picture, BELOW));
+      const grown = zoomAt(first, first.scale * now.spread / spread, middle, room, picture);
+      setView(settle({ ...grown, x: grown.x + now.middle.x - middle.x, y: grown.y + now.middle.y - middle.y }, room, picture));
       return;
     }
     const position = touches[0];
@@ -75,11 +80,11 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
     const step = { x: position.x - current.last.x, y: position.y - current.last.y };
     if (current.kind === 'press' && Math.hypot(position.x - current.start.x, position.y - current.start.y) >= 10) {
       clearTimeout(current.hold);
-      current.kind = interactive && selecting ? 'drag' : zoomed || !interactive ? 'pan' : 'scroll';
+      current.kind = interactive && selecting ? 'drag' : zoomed || looking || !interactive ? 'pan' : 'scroll';
     }
     if (current.kind === 'pan') setView(now => {
-      const held = settle(now, room, picture, BELOW);
-      return settle({ ...held, x: held.x + step.x, y: held.y + step.y }, room, picture, BELOW);
+      const held = settle(now, room, picture);
+      return settle({ ...held, x: held.x + step.x, y: held.y + step.y }, room, picture);
     });
     if (current.kind === 'scroll') {
       current.rest.x -= step.x; current.rest.y -= step.y;
@@ -103,29 +108,41 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
   function release() {
     const current = gesture.current;
     cancel();
-    if (current?.kind === 'press' && interactive && !current.outside) onPointer(current.points[0].x, current.points[0].y, 'left', current.frameId);
+    if (current?.kind === 'press' && interactive && !looking && !current.outside) onPointer(current.points[0].x, current.points[0].y, 'left', current.frameId);
     if (current?.kind !== 'drag') return;
     if (current.outside) { setNotice('Drag cancelled outside the shared window.'); return; }
     if (current.points.length > 1) onDrag(current.points, Math.max(100, Math.min(3000, Date.now() - current.started)), current.frameId);
   }
 
-  return <View style={s.stage}>
-    <View style={s.surface} onLayout={event => { const { width, height } = event.nativeEvent.layout; setRoom({ width, height }); }}
-      accessible accessibilityLabel="Shared application window" accessibilityHint={interactive ? 'Tap to click. Hold for a right click. Swipe to scroll. Pinch to zoom.' : 'Pinch to zoom.'}
-      onStartShouldSetResponder={() => !!frame} onMoveShouldSetResponder={() => !!frame} onResponderTerminationRequest={() => false}
-      onResponderStart={start} onResponderMove={move} onResponderRelease={release} onResponderTerminate={cancel}>
-      {/* Positions are measured on the surface, so the picture itself must not receive touches. */}
-      {frame ? <View pointerEvents="none" style={{ position: 'absolute', left: shown.x, top: shown.y, ...size }}>
-        <Image source={{ uri: `data:image/jpeg;base64,${frame.jpeg}` }} fadeDuration={0} style={size} /></View>
-        : <Text style={s.waiting}>Waiting for the picture from your computer…</Text>}
+  const help = { use: 'Tap, swipe and hold work on the window.', drag: 'Drag to select text or move things in the window.', look: 'Dragging moves the picture only. Nothing reaches the window.' }[mode];
+  return <View style={{ flex: 1, flexDirection: sideways ? 'row' : 'column' }}>
+    <View style={s.stage}>
+      <View style={s.surface} onLayout={event => { const { width, height } = event.nativeEvent.layout; setRoom({ width, height }); }}
+        accessible accessibilityLabel="Shared app window" accessibilityHint={interactive ? `${help} Pinch to zoom.` : 'Pinch to zoom.'}
+        onStartShouldSetResponder={() => !!frame} onMoveShouldSetResponder={() => !!frame} onResponderTerminationRequest={() => false}
+        onResponderStart={start} onResponderMove={move} onResponderRelease={release} onResponderTerminate={cancel}>
+        {/* Positions are measured on the surface, so the picture itself must not receive touches. */}
+        {frame ? <View pointerEvents="none" style={{ position: 'absolute', left: shown.x, top: shown.y, ...size }}>
+          <Image source={{ uri: `data:image/jpeg;base64,${frame.jpeg}` }} fadeDuration={0} style={size} /></View>
+          : <Text style={s.stageText}>Waiting for the picture from your computer…</Text>}
+      </View>
+      {notice ? <Text accessibilityLiveRegion="polite" style={s.stageNotice}>{notice}</Text> : null}
     </View>
-    <View style={[s.tools, sideways && s.toolsSideways]}>
-      {interactive && <Pressable style={[s.tool, selecting && s.active]} accessibilityRole="button" accessibilityState={{ selected: selecting }}
-        accessibilityHint="Drag to select or move things in the app" onPress={() => setSelecting(value => !value)}><Text style={s.toolText}>Drag</Text></Pressable>}
-      <Pressable style={[s.tool, !zoomed && s.disabled]} disabled={!zoomed} accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => zoom(1 / STEP)}><Text style={s.toolText}>−</Text></Pressable>
-      <Pressable style={[s.tool, !zoomed && s.disabled]} disabled={!zoomed} accessibilityRole="button" accessibilityLabel="Fit window to screen" onPress={() => setView(FIT)}><Text style={s.toolText}>{zoomed ? `${Math.round(shown.scale * 100)}%` : 'Fit'}</Text></Pressable>
-      <Pressable style={[s.tool, shown.scale >= MAX_SCALE && s.disabled]} disabled={shown.scale >= MAX_SCALE} accessibilityRole="button" accessibilityLabel="Zoom in" onPress={() => zoom(STEP)}><Text style={s.toolText}>+</Text></Pressable>
-    </View>
-    {notice ? <Text style={s.failure}>{notice}</Text> : null}
+    <Controls sideways={sideways}>
+      {interactive && <><Choice label="Mode" value={mode} onChange={setMode} options={[['use', 'Tap'], ['drag', 'Drag'], ['look', sideways ? 'Look' : 'Look around']]} />
+        {mode !== 'use' && <Text style={s.hint}>{help}</Text>}</>}
+      <View style={s.row}>
+        <Button iconOnly icon="minus" label="Zoom out" name="Zoom out" disabled={!zoomed} onPress={() => zoom(1 / STEP)} />
+        <Button label={zoomed ? `${Math.round(shown.scale * 100)}%` : 'Fit'} name="Fit window to screen" disabled={!zoomed} onPress={() => setView(FIT)} />
+        <Button iconOnly icon="plus" label="Zoom in" name="Zoom in" disabled={shown.scale >= MAX_SCALE} onPress={() => zoom(STEP)} />
+      </View>
+      {children}
+    </Controls>
   </View>;
+}
+
+// Below the picture, or beside it on a phone held sideways, so the picture keeps the height.
+export function Controls({ sideways, children }: { sideways?: boolean; children: ReactNode }) {
+  const { s } = useTheme();
+  return sideways ? <ScrollView style={s.aside} contentContainerStyle={{ gap: 10, padding: 10 }} keyboardShouldPersistTaps="handled">{children}</ScrollView> : <View style={s.controls}>{children}</View>;
 }

@@ -1,49 +1,46 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { styles as s } from './theme';
-const modifiers = [['Primary', 'Ctrl / ⌘'], ['Control', 'Ctrl'], ['Alt', 'Alt'], ['Shift', 'Shift'], ['Meta', '⌘ / Win']];
-const special = ['Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
-  ...Array.from({length:12}, (_, index) => `F${index + 1}`)];
-const navigation = [['Enter', 'Enter ↵'], ['Escape', 'Esc'], ['Up', '↑'], ['Down', '↓'], ['Tab', 'Tab'], ['Left', '←'], ['Right', '→'], ['Space', 'Space']];
+import { ScrollView, Text, View } from 'react-native';
+import { useTheme } from './theme';
+import { Button, Field, Sheet } from './ui';
+
+const special = ['Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Up', 'Down', 'Left', 'Right',
+  ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`)];
+const names: Record<string, string> = { Escape: 'Esc', PageUp: 'Page Up', PageDown: 'Page Down', Up: '↑', Down: '↓', Left: '←', Right: '→' };
+const modifierLabels = [['Primary', 'Ctrl / ⌘'], ['Control', 'Ctrl'], ['Alt', 'Alt'], ['Shift', 'Shift'], ['Meta', '⌘ / Win']];
+const navigation = [['Enter', 'Enter'], ['Escape', 'Esc'], ['Up', '↑'], ['Down', '↓'], ['Left', '←'], ['Right', '→'], ['Tab', 'Tab'], ['Space', 'Space'], ['Backspace', '⌫']];
 const quick: [string, string, string[]][] = [['Select all', 'A', ['Primary']], ['Copy', 'C', ['Primary']], ['Paste', 'V', ['Primary']],
   ['Undo', 'Z', ['Primary']], ['Save', 'S', ['Primary']], ['Find', 'F', ['Primary']], ['Command palette', 'P', ['Primary', 'Shift']]];
 
-type Props = { terminal: boolean; onKey(key: string, modifiers?: string[]): void };
-export function Shortcuts({ terminal, onKey }: Props) {
-  const [open, setOpen] = useState(false);
-  const [key, setKey] = useState('A');
-  const [selected, setSelected] = useState(['Primary']);
-  const valid = /^[A-Z0-9]$/.test(key) || special.includes(key);
-  const button = (name: string, label: string, press: () => void) =>
-    <Pressable key={name} style={({ pressed }) => [s.key, pressed && s.active]} accessibilityRole="button" accessibilityLabel={name} onPress={press}>
-      <Text style={s.keyText}>{label}</Text></Pressable>;
+type Props = { terminal: boolean; wrap?: boolean; onKey(key: string, modifiers?: string[]): void };
+export function Shortcuts({ terminal, wrap, onKey }: Props) {
+  const { s } = useTheme();
+  const [custom, setCustom] = useState(false);
+  const keys = <>{navigation.map(([value, label]) => <Button key={value} label={label} name={value} onPress={() => onKey(value)} />)}
+    <Button label="Ctrl+C" name={terminal ? 'Interrupt' : 'Ctrl+C'} onPress={() => onKey('C-c')} />
+    {!terminal && quick.map(([label, value, held]) => <Button key={label} label={label} onPress={() => onKey(value, held)} />)}
+    <Button icon="keys" label="More keys" onPress={() => setCustom(true)} /></>;
   return <>
     {/* Taps must reach the keys while the phone keyboard is open. */}
-    <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={s.keys} contentContainerStyle={s.keyRow}>
-      {navigation.map(([value, label]) => button(value, label, () => onKey(value)))}
-      {button(terminal ? 'Interrupt' : 'Ctrl+C', terminal ? 'Interrupt' : 'Ctrl+C', () => onKey('C-c'))}
-      {!terminal && quick.map(([label, value, held]) => button(label, label, () => onKey(value, held)))}
-      {button('Other keys', 'Other keys…', () => setOpen(true))}
-    </ScrollView>
-    <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-      <ScrollView style={s.screen} contentContainerStyle={s.form} keyboardShouldPersistTaps="handled">
-        <Text style={s.heading}>Send a key combination</Text>
-        <Text style={s.subtitle}>Hold</Text>
-        <View style={s.wrap}>{modifiers.map(([value, label]) =>
-          <Pressable key={value} style={[s.key, selected.includes(value) && s.active]} accessibilityRole="checkbox"
-            accessibilityState={{checked:selected.includes(value)}} onPress={() => setSelected(current => current.includes(value)
-              ? current.filter(item => item !== value) : [...current,value])}><Text style={s.keyText}>{label}</Text></Pressable>)}</View>
-        <Text style={s.subtitle}>Press a letter or number</Text>
-        <TextInput style={s.field} value={key.length === 1 ? key : ''} onChangeText={value => setKey(value.toUpperCase())} maxLength={1}
-          autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Shortcut key" />
-        <Text style={s.subtitle}>Or another key</Text>
-        <View style={s.wrap}>{special.map(value =>
-          <Pressable key={value} style={[s.key, key === value && s.active]} accessibilityRole="button"
-            accessibilityState={{selected:key===value}} onPress={() => setKey(value)}><Text style={s.keyText}>{value}</Text></Pressable>)}</View>
-        <Pressable style={[s.button,!valid && s.disabled]} disabled={!valid} accessibilityRole="button"
-          onPress={() => { onKey(key, selected); setOpen(false); }}><Text style={s.buttonText}>Send shortcut</Text></Pressable>
-        <Pressable style={s.quiet} accessibilityRole="button" onPress={() => setOpen(false)}><Text style={s.subtitle}>Close</Text></Pressable>
-      </ScrollView>
-    </Modal>
+    {wrap ? <View style={s.row}>{keys}</View> : <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.keyRow}>{keys}</ScrollView>}
+    {custom && <Combination onKey={onKey} onClose={() => setCustom(false)} />}
   </>;
+}
+
+function Combination({ onKey, onClose }: { onKey: Props['onKey']; onClose(): void }) {
+  const { s } = useTheme();
+  const [key, setKey] = useState('P');
+  const [modifiers, setModifiers] = useState(['Primary', 'Shift']);
+  const toggle = (value: string) => setModifiers(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
+  const said = [...modifierLabels.filter(([value]) => modifiers.includes(value)).map(([, label]) => label), names[key] ?? key].join(' + ');
+  return <Sheet title="Send a key combination" onClose={onClose}>
+    <View style={{ gap: 8 }}><Text style={s.label}>Hold</Text><View style={s.row}>{modifierLabels.map(([value, label]) =>
+      <Button key={value} role="checkbox" label={label} on={modifiers.includes(value)} onPress={() => toggle(value)} />)}</View></View>
+    <View><Text style={s.label}>Then press a letter or number</Text>
+      {/* Typing over the current letter leaves two; the newest one counts. */}
+      <Field style={{ width: 76, textAlign: 'center', fontSize: 20 }} accessibilityLabel="Shortcut key" autoCapitalize="characters" autoCorrect={false} selectTextOnFocus value={key.length === 1 ? key : ''}
+        onChangeText={value => { const typed = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-1); if (typed) setKey(typed); }} /></View>
+    <View style={{ gap: 8 }}><Text style={s.label}>Or another key</Text><View style={s.row}>{special.map(value =>
+      <Button key={value} label={names[value] ?? value} name={`Key ${value}`} on={key === value} onPress={() => setKey(value)} />)}</View></View>
+    <Button kind="main" label={`Send ${said}`} onPress={() => { onKey(key, modifierLabels.map(([value]) => value).filter(value => modifiers.includes(value))); onClose(); }} />
+  </Sheet>;
 }

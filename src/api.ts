@@ -6,14 +6,14 @@ export function serverOrigin(value: string) {
   if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Enter the server origin without a path');
   return url.origin;
 }
-export async function api<T>(server: string, path: string, body?: object, token?: string, timeout = 20_000): Promise<T> {
+export async function api<T>(server: string, path: string, body?: object, token?: string, timeout = 20_000, method = body ? 'POST' : 'GET'): Promise<T> {
   // Hermes has no AbortSignal.timeout.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeout);
   try {
     let response: Response;
     try {
-      response = await fetch(server + '/v1' + path, { method: body ? 'POST' : 'GET',
+      response = await fetch(server + '/v1' + path, { method,
         headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
         body: body ? JSON.stringify(body) : undefined, signal: abort.signal });
     } catch (cause) { throw Object.assign(new Error('Could not reach the server. Check the address and your connection.'), { cause }); }

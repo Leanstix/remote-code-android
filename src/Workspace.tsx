@@ -11,11 +11,13 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
   const { selected, interactive } = relay;
   const sideways = useWindowDimensions().height < 480;
   const [draft, setDraft] = useState('');
-  const [enter, setEnter] = useState(true);
+  const [enter, setEnter] = useState(false);
   const [keys, setKeys] = useState(!sideways);
   const output = useRef<ComponentRef<typeof ScrollView>>(null);
   const following = useRef(true);
   const windowSelected = selected?.kind === 'window', connected = relay.status === 'Connected';
+  const canSend = interactive && !relay.pending && !!draft && (!windowSelected || !!relay.windowTarget);
+  const windowPlaceholder = relay.windowTarget ? 'Type here…' : 'Tap a field first…';
   useEffect(() => { if (relay.undelivered) setDraft(current => current || relay.undelivered!.text); }, [relay.undelivered]);
   useEffect(() => { following.current = true; }, [selected?.id, selected?.deviceId]);
   const viewing = !!selected;
@@ -52,7 +54,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       {interactive && <Pressable style={[s.chip, keys && s.active]} accessibilityRole="button" accessibilityState={{ selected: keys }} onPress={() => setKeys(value => !value)}>
         <Text style={s.chipText}>Keys</Text></Pressable>}
     </View>
-    {windowSelected ? <WindowView key={selected.deviceId + selected.id} frame={relay.frame} interactive={interactive} sideways={sideways}
+    {windowSelected ? <WindowView key={selected.deviceId + selected.id} frame={relay.frame} interactive={interactive} target={relay.windowTarget} sideways={sideways}
       onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag} />
       : <ScrollView ref={output} style={s.stage} scrollEventThrottle={100} keyboardShouldPersistTaps="handled"
         onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 40; }}
@@ -64,12 +66,12 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
     {relay.ready && !interactive ? <Text style={s.viewOnly}>View only. Share it again with --interactive to type and tap.</Text>
       : <View style={s.composer}>
         <TextInput multiline autoCorrect={false} autoCapitalize="none" spellCheck={false} style={s.message} value={draft} onChangeText={setDraft}
-          placeholder={windowSelected ? 'Type into the window…' : 'Write a message…'} placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
+          placeholder={windowSelected ? windowPlaceholder : 'Write a message…'} placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
           editable={interactive} maxLength={8000} />
         {windowSelected && <Pressable style={[s.enter, enter && s.active]} accessibilityRole="switch" accessibilityLabel="Press Enter after typing"
           accessibilityState={{ checked: enter }} onPress={() => setEnter(value => !value)}><Text style={s.chipText}>{enter ? 'then ↵' : 'no ↵'}</Text></Pressable>}
-        <Pressable style={[s.send, (!interactive || relay.pending || !draft) && s.disabled]} disabled={!interactive || relay.pending || !draft}
-          accessibilityRole="button" onPress={() => { if (relay.input(draft, windowSelected ? enter : true)) setDraft(''); }}><Text style={s.buttonText}>Send</Text></Pressable>
+        <Pressable style={[s.send, !canSend && s.disabled]} disabled={!canSend}
+          accessibilityRole="button" onPress={() => { if (canSend && relay.input(draft, windowSelected ? enter : true)) setDraft(''); }}><Text style={s.buttonText}>Send</Text></Pressable>
       </View>}
   </View>;
 }

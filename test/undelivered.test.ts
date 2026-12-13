@@ -7,7 +7,7 @@ import { fixture, windowSource } from './support/relay';
 const last = (f: { socket: { sent: any[] } }) => f.socket.sent.at(-1);
 
 test('MOBILE-UNDELIVERED a refused message is returned once and never resent', async t => {
-  const f = await fixture(t); await f.select();
+  const f = await fixture(t); await f.select(); await f.selectField();
   await act(async () => { f.state.input('typed on a phone'); });
   const count = f.socket.sent.length;
   await act(async () => { f.socket.message({ type: 'result', requestId: last(f).requestId, ok: false, error: 'Window lost focus' }); });
@@ -19,6 +19,7 @@ test('MOBILE-UNDELIVERED retrying the same text and failing again returns it aga
   const f = await fixture(t); await f.select();
   const seen = new Set<object | null>();
   for (let attempt = 0; attempt < 2; attempt++) {
+    await f.selectField();
     await act(async () => { f.state.input('same text'); });
     await act(async () => { f.socket.message({ type: 'result', requestId: last(f).requestId, ok: false }); });
     seen.add(f.state.undelivered);
@@ -27,7 +28,7 @@ test('MOBILE-UNDELIVERED retrying the same text and failing again returns it aga
 });
 
 test('MOBILE-UNDELIVERED text in flight during a disconnect is returned with a warning', async t => {
-  const f = await fixture(t); await f.select();
+  const f = await fixture(t); await f.select(); await f.selectField();
   await act(async () => { f.state.input('uncertain'); });
   await act(async () => { f.socket.remoteClose(1006); });
   assert.deepEqual(f.state.undelivered, { text: 'uncertain' });
@@ -35,7 +36,7 @@ test('MOBILE-UNDELIVERED text in flight during a disconnect is returned with a w
 });
 
 test('MOBILE-UNDELIVERED delivered text and failed keys return nothing', async t => {
-  const f = await fixture(t); await f.select();
+  const f = await fixture(t); await f.select(); await f.selectField();
   await act(async () => { f.state.input('delivered'); });
   await act(async () => { f.socket.message({ type: 'result', requestId: last(f).requestId, ok: true }); });
   await act(async () => { f.state.pressKey('Enter'); });
@@ -46,7 +47,7 @@ test('MOBILE-UNDELIVERED delivered text and failed keys return nothing', async t
 
 for (const action of ['select', 'clear', 'rotate'] as const) {
   test(`MOBILE-UNDELIVERED text stays out of other sessions after ${action}`, async t => {
-    const f = await fixture(t); await f.select();
+    const f = await fixture(t); await f.select(); await f.selectField();
     await act(async () => { f.state.input('private to one session'); });
     const { requestId } = last(f);
     if (action === 'rotate') await f.rotate();

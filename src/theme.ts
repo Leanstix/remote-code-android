@@ -36,6 +36,7 @@ export const styles = StyleSheet.create({
   name: { flex: 1, minWidth: 0 },
   sessionName: { color: '#e4ebe6', fontSize: 16, fontWeight: '600' },
   stage: { flex: 1, backgroundColor: '#0b1210' },
+  windowTarget: { position: 'absolute', width: 18, height: 18, borderWidth: 2, borderColor: '#b4de96', borderRadius: 9, backgroundColor: '#17221c33' },
   surface: { flex: 1, overflow: 'hidden' },
   waiting: { color: '#a7b7ae', fontSize: 15, textAlign: 'center', padding: 32 },
   tools: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', gap: 4, padding: 4, borderRadius: 10, backgroundColor: '#141f1cee', borderWidth: 1, borderColor: '#34413b' },

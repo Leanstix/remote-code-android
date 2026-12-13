@@ -39,5 +39,9 @@ export async function fixture(t:TestContext,ready:object={},apis:('setTimeout'|'
   await act(async()=>{socket.message({type:'subscribed',deviceId:source.deviceId,sourceId:source.id});socket.message({...frame,sourceId:source.id});});
  };
  t.after(async()=>{await act(async()=>{renderer.unmount();});(globalThis as any).WebSocket=previous;});
- return {socket,select,get state(){return state;},rotate:async()=>{await act(async()=>{renderer.update(React.createElement(Harness,{token:'new-account-token'}));});}};
+ const selectField = async () => {
+  await act(async()=>{state.pointer(.5,.5);});
+  await act(async()=>{socket.message({type:'result',requestId:socket.sent.at(-1).requestId,ok:true});});
+ };
+ return {socket,select,selectField,get state(){return state;},rotate:async()=>{await act(async()=>{renderer.update(React.createElement(Harness,{token:'new-account-token'}));});}};
 }

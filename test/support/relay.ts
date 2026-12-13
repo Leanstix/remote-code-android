@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import './native';
 import type {TestContext} from 'node:test';
 import React from 'react';
 import {create,act,type ReactTestRenderer} from 'react-test-renderer';

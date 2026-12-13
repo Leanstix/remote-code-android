@@ -29,3 +29,8 @@ test('MOBILE-WIRE accepts aggregated sources from multiple workstations beyond e
  const message={type:'sources',sources:Array.from({length:64},(_,i)=>({...source,id:`source-${i%32}`,deviceId:`device-${Math.floor(i/32)}`}))};
  assert.deepEqual(readRelayMessage(JSON.stringify(message)),message);
 });
+
+test('MOBILE-WIRE discovers AI chats, terminals and windows together after account login',()=>{
+ const message={type:'sources',sources:['chat','terminal','window'].map(kind=>({...source,id:kind,kind}))};
+ assert.deepEqual(readRelayMessage(JSON.stringify(message)),message);
+});

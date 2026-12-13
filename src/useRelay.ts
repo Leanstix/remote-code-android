@@ -1,5 +1,6 @@
 import {readRelayMessage} from './relayMessages';
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
 
@@ -24,6 +25,7 @@ export function useRelay(server: string, token: string) {
   const [frame, setFrame] = useState<WindowFrame | null>(null);
   const [status, setStatus] = useState('Connecting…');
   const [ready, setReady] = useState(false);
+  const [discovering, setDiscovering] = useState(true);
   const [pending, setPending] = useState(false);
   const [notice, setNoticeText] = useState('');
   const [failed, setFailed] = useState(false);
@@ -49,10 +51,18 @@ export function useRelay(server: string, token: string) {
     resetDelivery(); setUndelivered(null); selection.current = null; setSelected(null); setSources([]); setText(''); setFrame(null);
     setStatus('Connecting…');
     let stopped = false;
+    let background = AppState.currentState != null && AppState.currentState !== 'active';
+    let rejected = false;
+    let protocolRetries = 0;
+    let deliveryUncertain = false;
+    let disconnect: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout>;
     let handshake: ReturnType<typeof setTimeout>;
     let heartbeat: ReturnType<typeof setInterval>;
     function connect() {
+      if (stopped || background || rejected || socket.current) return;
+      clearTimeout(retry);
+      setStatus('Connecting…'); setDiscovering(true);
       // React Native needs a string here; unlike a browser it rejects a URL object.
       const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/v1/connect`);
       socket.current = ws;
@@ -61,6 +71,7 @@ export function useRelay(server: string, token: string) {
       // A phone that changed networks or slept keeps a socket that looks open but is
       // dead, and its close event can take minutes. Replace it without waiting.
       const abandon = () => { lost(1006); ws.close(); };
+      disconnect = abandon;
       handshake = setTimeout(abandon, 20_000);
       ws.onopen = () => { if (current()) ws.send(JSON.stringify({ type: 'auth', role: 'client', token })); };
       ws.onmessage = event => {
@@ -70,6 +81,7 @@ export function useRelay(server: string, token: string) {
         try { message = readRelayMessage(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
         if (message.type === 'ready') {
           setStatus('Connected');
+          if (!deliveryUncertain) setNotice('');
           pace.current.interval = message.inputInterval ?? 200;
           clearTimeout(handshake); clearInterval(heartbeat);
           if (message.heartbeat) heartbeat = setInterval(() => {
@@ -79,6 +91,7 @@ export function useRelay(server: string, token: string) {
           }, 15_000);
         }
         if (message.type === 'sources') {
+          setDiscovering(false);
           setSources(message.sources);
           const current = selection.current;
           const updated: SharedSource | undefined = message.sources.find((source: SharedSource) => source.id === current?.id && source.deviceId === current?.deviceId);
@@ -110,16 +123,29 @@ export function useRelay(server: string, token: string) {
       function lost(code: number) {
         if (!current()) return;
         clearTimeout(handshake); clearInterval(heartbeat); socket.current = null;
+        deliveryUncertain ||= inFlight.current !== null || queue.current.length > 0;
         returnText(); resetDelivery(); setSources([]); setFrame(null); setText('');
+        setDiscovering(true);
         setNotice('Connection lost. Check the shared source before resending any pending input.', true);
-        setStatus(code === 1008 ? 'Sign in again to reconnect' : (code === 1002 || code === 4002) ? 'Relay protocol error · reload to reconnect' : 'Disconnected · reconnecting…');
-        if (code !== 1008 && code !== 1002 && code !== 4002) retry = setTimeout(connect, 3000);
+        rejected = code === 1008;
+        const protocolError = code === 1002 || code === 4002;
+        const retryProtocol = !protocolError || protocolRetries++ < 1;
+        setStatus(rejected ? 'Sign in again to reconnect' : protocolError && !retryProtocol ? 'Relay protocol error · update the app to reconnect' : 'Disconnected · reconnecting…');
+        if (!rejected && retryProtocol && !background) retry = setTimeout(connect, 3000);
       }
       ws.onclose = event => lost(event.code);
       ws.onerror = () => ws.close();
     }
+    const activity = AppState.addEventListener('change', state => {
+      const paused = state !== 'active';
+      if (paused === background) return;
+      background = paused;
+      clearTimeout(retry);
+      if (background) disconnect?.();
+      else { protocolRetries = 0; connect(); }
+    });
     connect();
-    return () => { stopped = true; clearTimeout(retry); clearTimeout(handshake); clearInterval(heartbeat); socket.current?.close(); };
+    return () => { stopped = true; activity.remove(); clearTimeout(retry); clearTimeout(handshake); clearInterval(heartbeat); socket.current?.close(); socket.current = null; };
   }, [server, token]);
   function select(source: SharedSource) {
     if (socket.current?.readyState !== WebSocket.OPEN) { setNotice('Wait for the connection before selecting a source.', true); return; }
@@ -177,5 +203,5 @@ export function useRelay(server: string, token: string) {
   };
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
   const interactive = ready && !!selected?.interactive;
-  return { keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, pending, notice, failed, select, input, undelivered };
+  return { keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, discovering, pending, notice, failed, select, input, undelivered };
 }

@@ -56,9 +56,24 @@ test('MOBILE-ACCOUNT token rotation clears prior account state and ignores old s
  assert.equal(f.state.sources.length,0);assert.equal(f.state.frame,null);assert.equal(f.state.status,'Connecting…');
 });
 
-test('MOBILE-PROTOCOL malformed relay data closes safely and does not enter a retry loop',async t=>{
- const f=await fixture(t);await f.select();await act(async()=>{f.socket.onmessage?.({data:'{bad'});t.mock.timers.tick(30_000);});
- assert.equal(f.state.ready,false);assert.equal(f.state.frame,null);assert.match(f.state.status,/protocol error/);assert.equal(Socket.all.length,1);
+test('MOBILE-PROTOCOL retries a rejected stream once and stops repeated malformed messages safely',async t=>{
+ const f=await fixture(t);await f.select();await act(async()=>{f.socket.onmessage?.({data:'{bad'});});
+ assert.equal(f.state.ready,false);assert.equal(f.state.frame,null);
+ await act(async()=>{t.mock.timers.tick(3000);});
+ const next=Socket.all[1];
+ await act(async()=>{next.open();next.onmessage?.({data:'{bad'});t.mock.timers.tick(30_000);});
+ assert.match(f.state.status,/protocol error/);assert.equal(Socket.all.length,2);
+});
+
+test('MOBILE-PROTOCOL automatically recovers from a transient invalid stream without replaying the prompt',async t=>{
+ const f=await fixture(t);await f.select();
+ await act(async()=>{f.state.input('Continue my task');f.socket.onmessage?.({data:'{bad'});});
+ await act(async()=>{t.mock.timers.tick(3000);});
+ const next=Socket.all[1];
+ await act(async()=>{next.open();next.message({type:'ready',protocolVersion:1});next.message({type:'sources',sources:[windowSource]});});
+ assert.equal(f.state.status,'Connected');assert.equal(f.state.sources.length,1);
+ assert.equal(f.state.undelivered?.text,'Continue my task');
+ assert.deepEqual(next.sent.map(message=>message.type),['auth','subscribe']);
 });
 
 test('MOBILE-GESTURES routes normalized coordinates and preserves the drag start frame',async t=>{

@@ -33,7 +33,9 @@ npm run export:android
 
 The export produces the Android JavaScript bundle. To compile an installable Android application with an Android SDK, run `npx expo run:android`. A signed downloadable APK and store publication remain pending. Signing credentials and release distribution need to be configured before the website can offer an APK.
 
-The client detects dead connections within 30 seconds (for example after switching between Wi-Fi and mobile data), reconnects, and reopens the selected session. A message that fails or whose delivery is unknown returns to the composer and is never resent automatically. Each session shared from a workstation appears separately.
+After login or saved-session restoration, the app automatically lists the AI sessions, terminals and windows already shared by computers linked to that account. The phone needs no separate pairing or sharing command. New shares appear as they are published. Connection failures show a connecting state rather than claiming that nothing is shared.
+
+The client detects dead connections within 30 seconds (for example after switching between Wi-Fi and mobile data), reconnects, and reopens the selected session. Returning from the background immediately replaces a stale connection and refreshes the account's shared list. A malformed stream is retried once; repeated protocol failures require an app update rather than an endless retry loop. Rejected credentials still require sign-in. A message that fails or whose delivery is unknown returns to the composer and is never resent automatically. Each session shared from a workstation appears separately. AI conversation text wraps to the phone width.
 
 Terminal text input preserves multiple lines through tmux paste and presses Enter after sending. Navigation controls handle terminal selection prompts. Interrupt sends Ctrl+C. The assistant decides when to act on follow-ups. Terminal screens show the current snapshot. The current application-window view uses JPEG snapshots at approximately one frame per second. Higher-frame-rate video and structured assistant cards remain planned.
 

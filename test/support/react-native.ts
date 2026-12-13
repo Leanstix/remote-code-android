@@ -17,6 +17,17 @@ export const deleteItemAsync = async (key: string) => { unlocked(); storage.item
 export const display = { width: 400, height: 800 };
 export const useWindowDimensions = () => display;
 export const backHandlers: (() => boolean)[] = [];
+export const appStateHandlers = new Set<(state: string) => void>();
+export const AppState = {
+  currentState: 'active',
+  addEventListener: (_name: string, handler: (state: string) => void) => {
+    appStateHandlers.add(handler); return { remove: () => { appStateHandlers.delete(handler); } };
+  },
+};
+export function changeAppState(state: string) {
+  AppState.currentState = state;
+  for (const handler of appStateHandlers) handler(state);
+}
 export const BackHandler = { addEventListener: (_name: string, handler: () => boolean) => {
   backHandlers.push(handler); return { remove: () => { backHandlers.splice(backHandlers.indexOf(handler), 1); } };
 } };

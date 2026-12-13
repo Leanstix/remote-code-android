@@ -73,6 +73,27 @@ test('SCREEN-SIGNIN signs in, stores the session securely and opens the workspac
   assert.equal(JSON.parse(storage.items.get(sessionKey)!).token, 'account-token');
   assert.doesNotMatch(storage.items.get(sessionKey)!, /valid-password/);
   assert.match(f.screen(), /Shared now/);
+  const chat = {...terminal, id:'codex', name:'Codex project', kind:'chat'};
+  const socket = await f.connect(chat, terminal, windowSource);
+  assert.match(f.screen(), /Codex projectOffice · AI session/);
+  assert.match(f.screen(), /Claude: refactorOffice · Terminal/);
+  assert.match(f.screen(), /EditorOffice · Window/);
+  assert.deepEqual(socket.sent.map(message => message.type), ['auth']);
+  assert.doesNotMatch(f.screen(), /remote-code panes|Pair the computer/);
+});
+
+test('SCREEN-DISCOVERY connection failures never show the empty-share setup instructions',async t=>{
+ const f=await start(t,{saved});
+ assert.match(f.screen(),/Connecting to your shared sessions/);
+ assert.doesNotMatch(f.screen(),/Nothing shared yet/);
+ const socket=await f.connect();
+ assert.match(f.screen(),/Nothing shared yet/);
+ assert.match(f.screen(),/No extra phone setup is needed/);
+ await receive(socket,{type:'sources',sources:[terminal]});
+ assert.match(f.screen(),/Claude: refactor/);
+ await act(async()=>{socket.remoteClose(1011);});
+ assert.match(f.screen(),/Connecting to your shared sessions/);
+ assert.doesNotMatch(f.screen(),/Nothing shared yet|remote-code panes|Pair the computer/);
 });
 test('SCREEN-SIGNIN password entry is hidden and insecure servers are refused before sending it', async t => {
   const f = await start(t);
@@ -94,7 +115,8 @@ test('SCREEN-SIGNIN a locked keystore never pretends the session was saved', asy
 
 test('SCREEN-RESTORE a saved session opens directly, including while offline', async t => {
   const f = await start(t, { saved, reply: () => { throw new TypeError('offline'); } });
-  assert.match(f.screen(), /Nothing shared yet/);
+  assert.match(f.screen(), /Connecting to your shared sessions/);
+  assert.doesNotMatch(f.screen(), /Nothing shared yet/);
   assert.equal(Socket.all[0].url, 'wss://relay.example/v1/connect');
 });
 test('SCREEN-RESTORE an expired session returns to sign-in and is erased', async t => {
@@ -298,6 +320,7 @@ test('SCREEN-AI shows a conversation and sends a complete follow-up directly', a
   await receive(socket, { type: 'subscribed', deviceId: source.deviceId, sourceId: source.id });
   await receive(socket, { type: 'screen', sourceId: source.id, text: 'Codex\nOriginal response' });
   assert.match(f.screen(), /Original response/);
+  assert.equal(f.view.root.findAll(node => node.type === 'ScrollView' as any && node.props.horizontal).length,0);
   assert.equal(f.offered('Keys'), false);
   await f.type(COMPOSER, 'Continue the task');
   await f.press('Send');

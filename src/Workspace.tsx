@@ -32,10 +32,10 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       <Pressable style={s.chip} accessibilityRole="button" onPress={onLogout}><Text style={s.chipText}>Sign out</Text></Pressable></View>
     {relay.notice ? <Text style={relay.failed ? s.failure : s.small}>{relay.notice}</Text> : null}
     <Text style={s.title}>Shared now</Text>
-    {relay.sources.length === 0 && <View style={s.card}><Text style={s.heading}>Nothing shared yet</Text>
-      <Text style={s.subtitle}>On your computer, start your assistant inside tmux, then run:</Text>
-      <Text style={s.code} selectable>{'remote-code panes\nremote-code share --pane %0 --interactive'}</Text>
-      <Text style={s.small}>Pair the computer on the website first. To share a whole window, run remote-code windows.</Text></View>}
+    {relay.sources.length === 0 && <View style={s.card}>
+      <Text style={s.heading}>{relay.discovering ? connected ? 'Finding shared sessions…' : 'Connecting to your shared sessions…' : 'Nothing shared yet'}</Text>
+      <Text style={s.subtitle}>{relay.discovering ? 'Your shared AI sessions, terminals and windows will appear here automatically when connected.' : 'Anything shared from a computer linked to this account appears here automatically. No extra phone setup is needed.'}</Text>
+    </View>}
     {relay.sources.map(source => <Pressable key={source.deviceId + source.id} style={({ pressed }) => [s.card, pressed && s.active]}
       accessibilityRole="button" onPress={() => relay.select(source)}><Text style={s.heading}>{source.name}</Text>
       <Text style={s.small}>{source.deviceName} · {source.kind === 'window' ? 'Window' : source.kind === 'chat' ? 'AI session' : 'Terminal'}{source.interactive ? '' : ' · View only'}</Text></Pressable>)}
@@ -58,7 +58,8 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       : <ScrollView ref={output} style={s.stage} scrollEventThrottle={100} keyboardShouldPersistTaps="handled"
         onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 40; }}
         onContentSizeChange={() => { if (following.current) output.current?.scrollToEnd({ animated: false }); }}>
-        <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for terminal output…'}</Text></ScrollView>
+        {chatSelected ? <Text style={s.terminal} selectable>{relay.text || 'Waiting for conversation…'}</Text>
+          : <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for terminal output…'}</Text></ScrollView>}
       </ScrollView>}
     {relay.notice ? <Text accessibilityLiveRegion="polite" style={relay.failed ? s.failure : s.delivered}>{relay.notice}</Text> : null}
     {interactive && !chatSelected && keys && <Shortcuts terminal={!windowSelected} onKey={relay.pressKey} />}

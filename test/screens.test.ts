@@ -326,3 +326,32 @@ test('SCREEN-AI shows a conversation and sends a complete follow-up directly', a
   await f.press('Send');
   assert.deepEqual(socket.sent.at(-1), { type: 'input', requestId: socket.sent.at(-1).requestId, text: 'Continue the task', enter: true });
 });
+
+test('SCREEN-AI-WORKSPACE creates Claude and Codex conversations directly on the phone',async t=>{
+ const f=await start(t,{saved});
+ const workspace={...terminal,id:'workspace',name:'AI workspace · project',kind:'chat',aiWorkspace:true};
+ const sources:any[]=[workspace];const socket=await f.connect(workspace);
+ await f.press(/^AI workspace · project/);
+ const showWorkspace=async()=>{
+  await receive(socket,{type:'subscribed',deviceId:workspace.deviceId,sourceId:workspace.id});
+  await receive(socket,{type:'screen',sourceId:workspace.id,text:'Choose a conversation',sessions:[{provider:'claude',id:'previous',name:'Previous Claude task'}]});
+ };
+ await showWorkspace();assert.match(f.screen(),/Previous Claude task/);
+ for(const provider of ['claude','codex']){
+  const label=provider==='claude'?'Claude Code':'Codex';
+  await f.press('New '+label);const request=socket.sent.at(-1);
+  assert.equal(request.text,'/new '+provider);
+  const child={...terminal,id:provider+'-new',kind:'chat',name:label+' conversation',workspaceId:workspace.id,provider};sources.push(child);
+  await receive(socket,{type:'sources',sources});
+  await receive(socket,{type:'result',requestId:request.requestId,ok:true,openedSourceId:child.id});
+  assert.deepEqual(socket.sent.at(-1),{type:'subscribe',deviceId:child.deviceId,sourceId:child.id});
+  await receive(socket,{type:'subscribed',deviceId:child.deviceId,sourceId:child.id});
+  await receive(socket,{type:'screen',sourceId:child.id,text:'Ready '+label});
+  await f.type(COMPOSER,'Hello '+label);await f.press('Send');
+  assert.equal(socket.sent.at(-1).text,'Hello '+label);
+  await receive(socket,{type:'result',requestId:socket.sent.at(-1).requestId,ok:true});
+  await f.press('AI workspace');await showWorkspace();
+ }
+ await f.press('Previous Claude taskClaude Code');
+ assert.equal(socket.sent.at(-1).text,'/open claude previous');
+});

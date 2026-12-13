@@ -36,11 +36,16 @@ test('MOBILE-PACE a message or drag never overtakes waiting keystrokes', async t
   await p.answer();
   await act(async () => { p.f.state.type('b'); });
   assert.equal(p.f.state.input('message'), false);
-  assert.equal(p.f.state.drag([{ x: 0, y: 0 }, { x: 1, y: 1 }], 500), false);
+  assert.equal(p.f.state.drag([{ x: 0, y: 0 }, { x: 1, y: 1 }], 500), true);
+  assert.equal(p.input().length, 1);
   await p.tick(50);
   await p.answer();
+  assert.deepEqual(p.input().map(message => message.text ?? message.type), ['a', 'b']);
+  await p.tick(50);
+  assert.equal(p.input().at(-1).type, 'drag');
+  await p.answer();
   await act(async () => { assert.equal(p.f.state.input('message'), true); });
-  assert.deepEqual(p.input().map(message => message.text), ['a', 'b', 'message']);
+  assert.deepEqual(p.input().map(message => message.text ?? message.type), ['a', 'b', 'drag', 'message']);
 });
 
 test('MOBILE-PACE keystrokes still waiting are dropped when the session changes', async t => {

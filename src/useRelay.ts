@@ -14,6 +14,7 @@ let requestCounter = 0;
 type Live = { type: 'input'; text: string; enter: false } | { type: 'key'; key: string; modifiers: string[] }
   | { type: 'pointer'; frameId: number; x: number; y: number; button: 'left' | 'right' }
   | { type: 'scroll'; frameId: number; x: number; y: number; deltaX: number; deltaY: number }
+  | { type: 'drag'; frameId: number; points: { x: number; y: number }[]; durationMs: number; button: 'left' }
   | { type: 'keepUnlocked'; on: boolean };
 
 export function useRelay(server: string, token: string) {
@@ -161,18 +162,18 @@ export function useRelay(server: string, token: string) {
   const type = (text: string) => live({ type: 'input', text, enter: false });
   const pressKey = (key: string, modifiers: string[] = [], repeated = false) => live({ type: 'key', key, modifiers }, repeated);
   const keepUnlocked = (on: boolean) => live({ type: 'keepUnlocked', on });
-  const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
-    if (!frame || selected?.kind !== 'window') return false;
+  const pointer = (x: number, y: number, button: 'left' | 'right' = 'left', frameId = frame?.frameId) => {
+    if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
     if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return false;
-    return live({ type: 'pointer', frameId: frame.frameId, x, y, button });
+    return live({ type: 'pointer', frameId, x, y, button });
   };
   const scroll = (x: number, y: number, deltaX: number, deltaY: number) => {
     if (!frame || selected?.kind !== 'window') return false;
     return live({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY });
   };
   const drag = (points: { x: number; y: number }[], durationMs: number, frameId = frame?.frameId) => {
-    if (!frame || selected?.kind !== 'window' || frameId === undefined || queue.current.length) return false;
-    return deliver({ type: 'drag', frameId, points, durationMs, button: 'left' });
+    if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
+    return live({ type: 'drag', frameId, points, durationMs, button: 'left' });
   };
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
   const interactive = ready && !!selected?.interactive;

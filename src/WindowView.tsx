@@ -8,7 +8,7 @@ type Props = {
   frame: WindowFrame | null;
   interactive: boolean;
   sideways: boolean;
-  onPointer(x: number, y: number, button: 'left' | 'right'): void;
+  onPointer(x: number, y: number, button: 'left' | 'right', frameId: number): void;
   onScroll(x: number, y: number, deltaX: number, deltaY: number): void;
   onDrag(points: Point[], durationMs: number, frameId: number): void;
 };
@@ -55,7 +55,7 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
     if (interactive && !selecting) next.hold = setTimeout(() => {
       if (gesture.current !== next || next.kind !== 'press') return;
       next.kind = 'done';
-      if (!next.outside) onPointer(spot.x, spot.y, 'right');
+      if (!next.outside) onPointer(spot.x, spot.y, 'right', next.frameId);
     }, 500);
   }
   function move(event: GestureResponderEvent) {
@@ -103,7 +103,7 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
   function release() {
     const current = gesture.current;
     cancel();
-    if (current?.kind === 'press' && interactive && !current.outside) onPointer(current.points[0].x, current.points[0].y, 'left');
+    if (current?.kind === 'press' && interactive && !current.outside) onPointer(current.points[0].x, current.points[0].y, 'left', current.frameId);
     if (current?.kind !== 'drag') return;
     if (current.outside) { setNotice('Drag cancelled outside the shared window.'); return; }
     if (current.points.length > 1) onDrag(current.points, Math.max(100, Math.min(3000, Date.now() - current.started)), current.frameId);

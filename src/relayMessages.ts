@@ -11,7 +11,7 @@ export type RelayMessage =
 const text=(value:unknown,max:number,min=1):value is string=>typeof value==='string'&&value.length>=min&&value.length<=max;
 const integer=(value:unknown,min:number,max:number):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=min&&value<=max;
 const object=(value:unknown)=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
-function source(value:unknown){const s=object(value);return !!s&&text(s.id,100)&&text(s.deviceId,100)&&text(s.name,160)&&text(s.deviceName,80)&&(s.kind==='window'||s.kind==='terminal')&&typeof s.interactive==='boolean'&&(s.keepUnlocked===undefined||typeof s.keepUnlocked==='boolean');}
+function source(value:unknown){const s=object(value);return !!s&&text(s.id,100)&&text(s.deviceId,100)&&text(s.name,160)&&text(s.deviceName,80)&&(s.kind==='window'||s.kind==='terminal'||s.kind==='chat')&&typeof s.interactive==='boolean'&&(s.keepUnlocked===undefined||typeof s.keepUnlocked==='boolean');}
 export function readRelayMessage(raw:string):RelayMessage {
  if(typeof raw!=='string')throw new Error('Relay messages must be text');
  const value:unknown=JSON.parse(raw),m=object(value);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
 
 export type SharedSource = { id: string; deviceId: string; deviceName: string; name: string;
-  kind: 'terminal' | 'window'; interactive: boolean;
+  kind: 'terminal' | 'window' | 'chat'; interactive: boolean;
   // Absent when the computer does not offer to stay unlocked.
   keepUnlocked?: boolean };
 
@@ -92,7 +92,7 @@ export function useRelay(server: string, token: string) {
         if (message.type === 'subscribed' && message.deviceId === selection.current?.deviceId
           && message.sourceId === selection.current?.id) { subscribed.current = true; setReady(true); }
         if (message.type === 'frame' && subscribed.current && selection.current?.kind === 'window' && message.sourceId === selection.current?.id) setFrame(message);
-        if (message.type === 'screen' && subscribed.current && selection.current?.kind === 'terminal' && message.sourceId === selection.current?.id) setText(message.text);
+        if (message.type === 'screen' && subscribed.current && selection.current?.kind !== 'window' && message.sourceId === selection.current?.id) setText(message.text);
         if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.', true); }
         if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
           if (!message.ok) returnText();

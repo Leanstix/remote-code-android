@@ -18,6 +18,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
   const windowSelected = selected?.kind === 'window', connected = relay.status === 'Connected';
   useEffect(() => { if (relay.undelivered) setDraft(current => current || relay.undelivered!.text); }, [relay.undelivered]);
   useEffect(() => { following.current = true; }, [selected?.id, selected?.deviceId]);
+  const chatSelected = selected?.kind === 'chat';
   const viewing = !!selected;
   useEffect(() => {
     if (!viewing) return;
@@ -37,7 +38,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
       <Text style={s.small}>Pair the computer on the website first. To share a whole window, run remote-code windows.</Text></View>}
     {relay.sources.map(source => <Pressable key={source.deviceId + source.id} style={({ pressed }) => [s.card, pressed && s.active]}
       accessibilityRole="button" onPress={() => relay.select(source)}><Text style={s.heading}>{source.name}</Text>
-      <Text style={s.small}>{source.deviceName} · {source.kind === 'window' ? 'Window' : 'Terminal'}{source.interactive ? '' : ' · View only'}</Text></Pressable>)}
+      <Text style={s.small}>{source.deviceName} · {source.kind === 'window' ? 'Window' : source.kind === 'chat' ? 'AI session' : 'Terminal'}{source.interactive ? '' : ' · View only'}</Text></Pressable>)}
   </ScrollView>;
 
   return <View style={s.session}>
@@ -49,7 +50,7 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
         accessibilityLabel="Keep computer unlocked" accessibilityHint="Stops it locking itself while this window is shared. Anyone at it can use it."
         accessibilityState={{ checked: selected.keepUnlocked }} onPress={() => relay.keepUnlocked(!selected.keepUnlocked)}>
         <Text style={s.chipText}>{selected.keepUnlocked ? '🔓' : '🔒'}</Text></Pressable>}
-      {interactive && <Pressable style={[s.chip, keys && s.active]} accessibilityRole="button" accessibilityState={{ selected: keys }} onPress={() => setKeys(value => !value)}>
+      {interactive && !chatSelected && <Pressable style={[s.chip, keys && s.active]} accessibilityRole="button" accessibilityState={{ selected: keys }} onPress={() => setKeys(value => !value)}>
         <Text style={s.chipText}>Keys</Text></Pressable>}
     </View>
     {windowSelected ? <WindowView key={selected.deviceId + selected.id} frame={relay.frame} interactive={interactive} sideways={sideways}
@@ -60,11 +61,11 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
         <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || 'Waiting for terminal output…'}</Text></ScrollView>
       </ScrollView>}
     {relay.notice ? <Text accessibilityLiveRegion="polite" style={relay.failed ? s.failure : s.delivered}>{relay.notice}</Text> : null}
-    {interactive && keys && <Shortcuts terminal={!windowSelected} onKey={relay.pressKey} />}
+    {interactive && !chatSelected && keys && <Shortcuts terminal={!windowSelected} onKey={relay.pressKey} />}
     {relay.ready && !interactive ? <Text style={s.viewOnly}>View only. Share it again with --interactive to type and tap.</Text>
       : <View style={s.composer}>
         <TextInput multiline autoCorrect={false} autoCapitalize="none" spellCheck={false} style={s.message} value={draft} onChangeText={setDraft}
-          placeholder={windowSelected ? 'Type into the window…' : 'Write a message…'} placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
+          placeholder={chatSelected ? 'Send a follow-up, /new or /stop…' : windowSelected ? 'Type into the window…' : 'Write a message…'} placeholderTextColor="#789080" accessibilityLabel="Message to shared application"
           editable={interactive} maxLength={8000} />
         {windowSelected && <Pressable style={[s.enter, enter && s.active]} accessibilityRole="switch" accessibilityLabel="Press Enter after typing"
           accessibilityState={{ checked: enter }} onPress={() => setEnter(value => !value)}><Text style={s.chipText}>{enter ? 'then ↵' : 'no ↵'}</Text></Pressable>}

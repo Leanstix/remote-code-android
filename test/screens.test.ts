@@ -289,3 +289,17 @@ test('SCREEN-WINDOW the Enter switch controls submission', async t => {
   await f.type(COMPOSER, 'draft only'); await f.press('Send');
   assert.equal(f.socket.sent.at(-1).enter, false);
 });
+
+test('SCREEN-AI shows a conversation and sends a complete follow-up directly', async t => {
+  const f = await start(t, { saved });
+  const source = { ...terminal, id: 'ai-session', name: 'Codex conversation', kind: 'chat' };
+  const socket = await f.connect(source);
+  await f.press(/^Codex conversation/);
+  await receive(socket, { type: 'subscribed', deviceId: source.deviceId, sourceId: source.id });
+  await receive(socket, { type: 'screen', sourceId: source.id, text: 'Codex\nOriginal response' });
+  assert.match(f.screen(), /Original response/);
+  assert.equal(f.offered('Keys'), false);
+  await f.type(COMPOSER, 'Continue the task');
+  await f.press('Send');
+  assert.deepEqual(socket.sent.at(-1), { type: 'input', requestId: socket.sent.at(-1).requestId, text: 'Continue the task', enter: true });
+});

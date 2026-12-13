@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Icon } from './icons';
 import { useTheme } from './theme';
 import { Button, Cursor } from './ui';
@@ -40,6 +40,7 @@ export function Conversations({ relay, workspace, onPick }: { relay: Relay; work
 
 export function Transcript({ relay, source, composer }: { relay: Relay; source: SharedSource; composer: ReactNode }) {
   const { s } = useTheme();
+  const room = useWindowDimensions().height;
   const log = useRef<ComponentRef<typeof ScrollView>>(null), following = useRef(true);
   useEffect(() => { following.current = true; }, [source.id, source.deviceId]);
   // The newest message is at the bottom; stop following only while the reader has scrolled up.
@@ -55,7 +56,7 @@ export function Transcript({ relay, source, composer }: { relay: Relay; source: 
       {working && <View style={s.entryStep}><Cursor /><Text style={s.hint}>Working</Text></View>}
     </ScrollView>
     <View style={s.dock}>
-      {!!source.waiting?.length && <ScrollView style={{ flexGrow: 0, maxHeight: 380 }} contentContainerStyle={{ gap: 10 }} keyboardShouldPersistTaps="handled">{source.waiting.map(item =>
+      {!!source.waiting?.length && <ScrollView style={{ flexGrow: 0, maxHeight: room * 0.55 }} contentContainerStyle={{ gap: 10 }} keyboardShouldPersistTaps="handled">{source.waiting.map(item =>
         <WaitingCard key={item.id} source={source} item={item} respond={relay.respond} inside />)}</ScrollView>}
       {composer}</View>
   </View>;

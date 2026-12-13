@@ -44,19 +44,23 @@ export function Session({ relay, selected, kept, onShare }: Props) {
     <Button kind="plain" iconOnly icon="back" label="Back" name="Back to shared list" onPress={relay.clear} />
     <View style={s.grow}><Text style={s.name} numberOfLines={1} accessibilityRole="header">{isChat ? conversationName(selected) : selected.name}</Text>
       <Text style={s.hint} numberOfLines={1}>{kindOf(selected).label} on {selected.deviceName}</Text></View>
-    {!selected.aiWorkspace && <View style={s.state} accessible accessibilityLiveRegion="polite" accessibilityLabel={state}><Cursor on={ready} />{!isChat || state !== 'Live' ? <Text style={s.stateText}>{state}</Text> : null}</View>}
+    {!selected.aiWorkspace && <View style={s.state} accessible accessibilityLiveRegion="polite" accessibilityLabel={state}><Cursor on={ready} />{state !== 'Live' || !(isChat || (isWindow && sideways)) ? <Text style={s.stateText}>{state}</Text> : null}</View>}
     {isChat && selected.status === 'working' && interactive && <Button iconOnly icon="stop" label="Stop" name="Stop" disabled={relay.pending} onPress={() => relay.command('/stop')} />}
     {workspace && !selected.aiWorkspace && <View><Button iconOnly icon="chat" label="Conversations" name="Conversations" onPress={() => setList(true)} />
       {waiting > 0 && <View style={[s.badge, { left: 32 }]} pointerEvents="none"><Text style={s.badgeText}>{waiting}</Text></View>}</View>}
     {interactive && selected.keepUnlocked !== undefined && <Button iconOnly role="switch" on={selected.keepUnlocked} icon={selected.keepUnlocked ? 'unlock' : 'lock'} label="Keep unlocked" name="Keep computer unlocked"
       hint="Stops it locking itself while this window is shared. Anyone at it can use it." onPress={() => relay.keepUnlocked(!selected.keepUnlocked)} />}
   </View>;
-  const composer = <View style={s.composer}>
+  const thenEnter = isWindow && <Pressable style={[s.state, { minHeight: 46 }]} accessibilityRole="checkbox" accessibilityLabel="Press Enter after typing" accessibilityState={{ checked: enter }} onPress={() => setEnter(value => !value)}>
+    <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', borderColor: enter ? c.brand : c.field, backgroundColor: enter ? c.brand : c.bg }}>{enter && <Icon name="check" size={16} color={c.onBrand} />}</View>
+    <Text style={s.hint}>then Enter</Text></Pressable>;
+  const composer = <>{sideways && thenEnter}<View style={s.composer}>
     <Field multiline style={s.message} value={draft} onChangeText={setDraft} editable={interactive} maxLength={8000} disableFullscreenUI
       autoCapitalize={isChat ? 'sentences' : 'none'} autoCorrect={isChat} spellCheck={isChat} accessibilityLabel={isChat ? 'Message to AI session' : isWindow ? 'Text for application' : 'Message to terminal'}
       placeholder={isChat ? 'Send a follow-up' : isWindow ? 'Type in the window' : 'Type a command or reply'} />
+    {!sideways && thenEnter}
     <Button kind="main" iconOnly icon="send" label="Send" name="Send" disabled={!interactive || relay.pending || !draft.trim()}
-      onPress={() => { if (relay.input(draft, isWindow ? enter : true)) setDraft(''); }} /></View>;
+      onPress={() => { if (relay.input(draft, isWindow ? enter : true)) setDraft(''); }} /></View></>;
   const watchOnly = ready && !interactive && <View style={[s.empty, { gap: 12 }]}><View style={{ flexDirection: 'row', gap: 12 }}><Icon name="eye" />
     <Text style={[s.hint, s.grow]}>You can watch this but not type in it. To type, share it again from {selected.deviceName} and allow control.</Text></View>
     <Button label="How to share it" onPress={onShare} /></View>;
@@ -70,15 +74,12 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   </View>;
 
   const keysButton = interactive && <Button icon="keys" label="Keys" on={keys} onPress={() => setKeys(value => !value)} />;
-  const typing = <>{keysButton && isWindow && <View style={s.row}>{keysButton}
-    <Pressable style={s.state} accessibilityRole="checkbox" accessibilityLabel="Press Enter after typing" accessibilityState={{ checked: enter }} onPress={() => setEnter(value => !value)} hitSlop={10}>
-      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', borderColor: enter ? c.brand : c.field, backgroundColor: enter ? c.brand : c.bg }}>{enter && <Icon name="check" size={16} color={c.onBrand} />}</View>
-      <Text style={s.hint}>Press Enter after</Text></Pressable></View>}
+  const typing = <>
     {isTerminal && interactive && <View style={s.row}><Choice label="How to type" value={live ? 'live' : 'message'} onChange={value => setLive(value === 'live')} options={[['message', 'Write, then send'], ['live', 'Type live']]} />{keysButton}</View>}
     {interactive && keys && <Shortcuts terminal={isTerminal} wrap={isWindow && sideways} onKey={relay.pressKey} />}
     {watchOnly || (live && interactive ? <LiveKeys onText={relay.type} onKey={relay.pressKey} /> : composer)}</>;
   if (isWindow) return <View style={s.screen}>{!sideways && bar}
-    <WindowView frame={relay.frame} interactive={interactive} sideways={sideways} onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag}>{sideways && bar}{feedback}{typing}</WindowView></View>;
+    <WindowView frame={relay.frame} interactive={interactive} sideways={sideways} head={sideways && bar} extra={keysButton} onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag}>{feedback}{typing}</WindowView></View>;
   return <View style={s.screen}>{bar}
     <ScrollView ref={output} style={s.stage} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" onLayout={follow} onContentSizeChange={follow}
       onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 40; }}>

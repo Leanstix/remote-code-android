@@ -9,7 +9,9 @@ type Props = {
   frame: WindowFrame | null;
   interactive: boolean;
   sideways: boolean;
-  // What the rest of the session adds beside or below the picture.
+  // What the rest of the session adds: a title before the controls, one thing next to the zoom buttons and the rest after them.
+  head?: ReactNode;
+  extra?: ReactNode;
   children: ReactNode;
   onPointer(x: number, y: number, button: 'left' | 'right', frameId: number): void;
   onScroll(x: number, y: number, deltaX: number, deltaY: number): void;
@@ -20,7 +22,7 @@ type Gesture = { kind: 'press' | 'drag' | 'pan' | 'scroll' | 'pinch' | 'done'; c
 type Mode = 'use' | 'drag' | 'look';
 const STEP = 1.5, SCROLL = 24;
 
-export function WindowView({ frame, interactive, sideways, onPointer, onScroll, onDrag, children }: Props) {
+export function WindowView({ frame, interactive, sideways, onPointer, onScroll, onDrag, head, extra, children }: Props) {
   const { s } = useTheme();
   const [room, setRoom] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Position>(FIT);
@@ -128,13 +130,14 @@ export function WindowView({ frame, interactive, sideways, onPointer, onScroll, 
       </View>
       {notice ? <Text accessibilityLiveRegion="polite" style={s.stageNotice}>{notice}</Text> : null}
     </View>
-    <Controls sideways={sideways}>
+    <Controls sideways={sideways}>{head}
       {interactive && <><Choice label="Mode" value={mode} onChange={setMode} options={[['use', 'Tap'], ['drag', 'Drag'], ['look', sideways ? 'Look' : 'Look around']]} />
         {mode !== 'use' && <Text style={s.hint}>{help}</Text>}</>}
       <View style={s.row}>
         <Button iconOnly icon="minus" label="Zoom out" name="Zoom out" disabled={!zoomed} onPress={() => zoom(1 / STEP)} />
         <Button label={zoomed ? `${Math.round(shown.scale * 100)}%` : 'Fit'} name="Fit window to screen" disabled={!zoomed} onPress={() => setView(FIT)} />
         <Button iconOnly icon="plus" label="Zoom in" name="Zoom in" disabled={shown.scale >= MAX_SCALE} onPress={() => zoom(STEP)} />
+        {extra}
       </View>
       {children}
     </Controls>

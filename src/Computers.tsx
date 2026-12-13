@@ -111,7 +111,7 @@ export function Connect({ server, computers, first, onDone }: { server: string; 
     {step(1, 'Install the agent on that computer', <><Text style={s.hint}>It needs Git and Node.js 24 or newer. You do not need tmux, except to share terminals that are already open.</Text>
       <Command>{install}</Command></>)}
     {step(2, 'Ask it for a code', <><Command>{pair}</Command>
-      <Button icon="send" label="Send these commands to yourself" onPress={() => void Share.share({ message: `${install}\n${pair}` })} /></>)}
+      <Button icon="send" label="Send me these commands" onPress={() => void Share.share({ message: `${install}\n${pair}` })} /></>)}
     {step(3, 'Enter the code it shows', <>
       <View><Text style={s.label}>Code from your computer</Text><Field style={{ fontSize: 20, letterSpacing: 3 }} accessibilityLabel="Code from your computer" value={code} maxLength={10} autoCapitalize="characters" autoCorrect={false}
         autoComplete="off" placeholder="7F3A9C04E2" onChangeText={value => { setCode(value.toUpperCase().replace(/[^0-9A-Z]/g, '')); setError(''); }} /></View>

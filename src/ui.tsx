@@ -11,7 +11,7 @@ export function Button({ label, onPress, kind, icon, name, hint, disabled, on, r
   const color = kind === 'main' ? c.onBrand : kind === 'danger' ? c.callText : c.ink;
   return <Pressable accessibilityRole={role} accessibilityLabel={name} accessibilityHint={hint} disabled={disabled} onPress={onPress}
     accessibilityState={{ disabled: !!disabled, ...(on === undefined ? {} : role === 'button' ? { selected: on } : { checked: on }) }}
-    style={({ pressed }) => [s.button, kind === 'main' && s.buttonMain, kind === 'plain' && s.buttonPlain, kind === 'danger' && s.buttonDanger, on && s.buttonOn, iconOnly && s.square, grow && s.grow, disabled && s.off, pressed && s.pressed]}>
+    style={({ pressed }) => [s.button, kind === 'main' && s.buttonMain, kind === 'plain' && s.buttonPlain, kind === 'danger' && s.buttonDanger, on && s.buttonOn, iconOnly && s.square, grow && { flexGrow: 1 }, disabled && s.off, pressed && s.pressed]}>
     {icon && <Icon name={icon} size={20} color={color} />}
     {!iconOnly && <Text style={[s.buttonText, { color }]}>{label}</Text>}</Pressable>;
 }

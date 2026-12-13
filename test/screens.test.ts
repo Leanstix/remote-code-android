@@ -466,7 +466,7 @@ test('SCREEN-CONNECT a first computer is connected and named on the phone', asyn
   } });
   await f.connect();
   assert.match(f.screen(), /Connect your computer/); assert.match(f.screen(), /remote-code pair --server https:\/\/relay\.example/); assert.match(f.screen(), /do not need tmux/);
-  await f.press('Send these commands to yourself'); assert.match(shared.at(-1)!, /npm link\nremote-code pair/);
+  await f.press('Send me these commands'); assert.match(shared.at(-1)!, /npm link\nremote-code pair/);
   await f.type('Code from your computer', 'ab-12'); assert.equal(f.field('Code from your computer').props.value, 'AB12'); await f.press('Connect computer'); assert.match(f.screen(), /too short/);
   await f.type('Code from your computer', '7f3a9c04e2'); await f.type('Name this computer', 'Studio'); await f.press('Connect computer'); assert.match(f.screen(), /has expired/);
   refuse = false; await f.press('Connect computer');

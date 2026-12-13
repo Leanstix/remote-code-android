@@ -16,7 +16,7 @@ test('MOBILE-HEARTBEAT answered pings keep one live connection', async t => {
     await act(async () => { f.socket.message({ type: 'pong' }); });
   }
   assert.equal(Socket.all.length, 1);
-  assert.equal(f.state.status, 'Connected');
+  assert.equal(f.state.link, 'connected');
 });
 
 test('MOBILE-HEARTBEAT live output also proves the connection works', async t => {
@@ -32,7 +32,7 @@ test('MOBILE-DEADLINK a network change clears stale pixels, reconnects and resub
   await tick(t, 15_000);
   assert.ok(f.state.frame);
   await tick(t, 15_000);
-  assert.match(f.state.status, /reconnecting/);
+  assert.equal(f.state.link, 'reconnecting');
   assert.equal(f.state.frame, null); assert.equal(f.state.ready, false); assert.equal(f.state.pending, false);
   await tick(t, 3000);
   assert.equal(Socket.all.length, 2);
@@ -51,7 +51,7 @@ test('MOBILE-DEADLINK messages and close events from the abandoned connection ar
   await act(async () => { second.open(); second.message({ type: 'ready', protocolVersion: 1 }); second.message({ type: 'sources', sources: [windowSource] }); });
   await act(async () => { f.socket.message({ type: 'sources', sources: [] }); f.socket.remoteClose(1006); });
   assert.equal(f.state.sources.length, 1);
-  assert.equal(f.state.status, 'Connected');
+  assert.equal(f.state.link, 'connected');
   await tick(t, 60_000);
   assert.equal(Socket.all.length, 2);
 });
@@ -62,13 +62,13 @@ test('MOBILE-HANDSHAKE an unresponsive relay is retried and a rejected session i
   await tick(t, 3000);
   await act(async () => { Socket.all[1].open(); });
   await tick(t, 20_000);
-  assert.match(f.state.status, /reconnecting/);
+  assert.equal(f.state.link, 'reconnecting');
   await tick(t, 3000);
   assert.equal(Socket.all.length, 3);
   await act(async () => { Socket.all[2].open(); Socket.all[2].remoteClose(1008); });
   await tick(t, 120_000);
   assert.equal(Socket.all.length, 3);
-  assert.equal(f.state.status, 'Sign in again to reconnect');
+  assert.equal(f.state.link, 'refused');
 });
 
 for (const heartbeat of [undefined, false]) {

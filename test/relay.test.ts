@@ -47,13 +47,13 @@ test('MOBILE-RECONNECT resubscribes without replaying pending input',async t=>{
 });
 
 test('MOBILE-REVOKE policy closure requires sign-in instead of retrying',async t=>{
- const f=await fixture(t);await act(async()=>{f.socket.remoteClose(1008);t.mock.timers.tick(30_000);});assert.equal(Socket.all.length,1);assert.match(f.state.status,/Sign in again/);
+ const f=await fixture(t);await act(async()=>{f.socket.remoteClose(1008);t.mock.timers.tick(30_000);});assert.equal(Socket.all.length,1);assert.equal(f.state.link,'refused');
 });
 
 test('MOBILE-ACCOUNT token rotation clears prior account state and ignores old socket callbacks',async t=>{
  const f=await fixture(t);await f.select();await f.rotate();assert.equal(f.state.selected,null);assert.equal(f.state.ready,false);
  await act(async()=>{f.socket.message({type:'sources',sources:[windowSource]});f.socket.message(frame);f.socket.onclose?.({code:1008});});
- assert.equal(f.state.sources.length,0);assert.equal(f.state.frame,null);assert.equal(f.state.status,'Connecting…');
+ assert.equal(f.state.sources.length,0);assert.equal(f.state.frame,null);assert.equal(f.state.link,'connecting');
 });
 
 test('MOBILE-PROTOCOL retries a rejected stream once and stops repeated malformed messages safely',async t=>{
@@ -62,7 +62,7 @@ test('MOBILE-PROTOCOL retries a rejected stream once and stops repeated malforme
  await act(async()=>{t.mock.timers.tick(3000);});
  const next=Socket.all[1];
  await act(async()=>{next.open();next.onmessage?.({data:'{bad'});t.mock.timers.tick(30_000);});
- assert.match(f.state.status,/protocol error/);assert.equal(Socket.all.length,2);
+ assert.equal(f.state.link,'broken');assert.equal(Socket.all.length,2);
 });
 
 test('MOBILE-PROTOCOL automatically recovers from a transient invalid stream without replaying the prompt',async t=>{
@@ -71,7 +71,7 @@ test('MOBILE-PROTOCOL automatically recovers from a transient invalid stream wit
  await act(async()=>{t.mock.timers.tick(3000);});
  const next=Socket.all[1];
  await act(async()=>{next.open();next.message({type:'ready',protocolVersion:1});next.message({type:'sources',sources:[windowSource]});});
- assert.equal(f.state.status,'Connected');assert.equal(f.state.sources.length,1);
+ assert.equal(f.state.link,'connected');assert.equal(f.state.sources.length,1);
  assert.equal(f.state.undelivered?.text,'Continue my task');
  assert.deepEqual(next.sent.map(message=>message.type),['auth','subscribe']);
 });

@@ -44,7 +44,11 @@ export function Workspace({ session, onLogout }: { session: Session; onLogout: (
     <View style={[s.bar, sideways && s.barSideways]}>
       <Pressable style={s.back} accessibilityRole="button" accessibilityLabel="Back to shared list" onPress={relay.clear}><Text style={s.backText}>‹</Text></Pressable>
       <View style={s.name}><Text style={s.sessionName} numberOfLines={1}>{selected.name}</Text>
-        {!sideways || !relay.ready ? <Text style={s.small} numberOfLines={1}>{selected.deviceName}{' · '}{!relay.ready ? connected ? 'Opening…' : relay.status : interactive ? 'Live' : 'Live · View only'}</Text> : null}</View>
+        {!sideways || !relay.ready ? <Text style={s.small} numberOfLines={1}>{selected.deviceName}{' · '}{!relay.ready ? connected ? 'Opening…' : relay.status : interactive ? selected.keepUnlocked ? 'Live · Stays unlocked' : 'Live' : 'Live · View only'}</Text> : null}</View>
+      {interactive && selected.keepUnlocked !== undefined && <Pressable style={[s.chip, selected.keepUnlocked && s.active]} accessibilityRole="switch"
+        accessibilityLabel="Keep computer unlocked" accessibilityHint="Stops it locking itself while this window is shared. Anyone at it can use it."
+        accessibilityState={{ checked: selected.keepUnlocked }} onPress={() => relay.keepUnlocked(!selected.keepUnlocked)}>
+        <Text style={s.chipText}>{selected.keepUnlocked ? '🔓' : '🔒'}</Text></Pressable>}
       {interactive && <Pressable style={[s.chip, keys && s.active]} accessibilityRole="button" accessibilityState={{ selected: keys }} onPress={() => setKeys(value => !value)}>
         <Text style={s.chipText}>Keys</Text></Pressable>}
     </View>

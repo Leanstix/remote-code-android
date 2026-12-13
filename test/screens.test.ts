@@ -260,6 +260,25 @@ test('SCREEN-QUEUE quick taps wait their turn, and a refusal drops the rest and 
   await receive(f.socket, { type: 'result', requestId: f.socket.sent.at(-1).requestId, ok: false, error: 'The window is behind another window' });
   assert.deepEqual(sent(), ['pointer', 'Enter']); assert.match(f.screen(), /behind another window/);
 });
+test('SCREEN-UNLOCKED the switch asks the computer, shows its answer and is offered only where supported', async t => {
+  const f = await image(t), label = 'Keep computer unlocked';
+  assert.equal(f.offered(label), false);
+  const sources = (change: object) => receive(f.socket, { type: 'sources', sources: [{ ...windowSource, ...change }] });
+  const checked = () => f.button(label).props.accessibilityState.checked;
+  await sources({ keepUnlocked: false }); assert.equal(checked(), false);
+  for (const [on, notice] of [[true, /Anyone at it can use it/], [false, /can lock itself again/]] as const) {
+    await f.press(label);
+    const { type, on: asked } = f.socket.sent.at(-1);
+    assert.deepEqual([type, asked, checked()], ['keepUnlocked', on, !on], 'Shown only once the computer agreed');
+    await sources({ keepUnlocked: on }); await f.settle();
+    assert.equal(checked(), on); assert.match(f.screen(), notice);
+    assert.equal(/Stays unlocked/.test(f.screen()), on);
+  }
+  await f.press(label);
+  await receive(f.socket, { type: 'result', requestId: f.socket.sent.at(-1).requestId, ok: false, error: 'Your computer is already locked. Unlock it there first.' });
+  assert.equal(checked(), false); assert.match(f.screen(), /already locked/);
+  await sources({ keepUnlocked: true, interactive: false }); assert.equal(f.offered(label), false);
+});
 test('SCREEN-LANDSCAPE gives the height to the window and keeps keys one tap away', async t => {
   const f = await image(t, { display: { width: 800, height: 360 } });
   assert.equal(f.offered('Escape'), false); await f.press('Keys'); assert.equal(f.offered('Escape'), true);

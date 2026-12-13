@@ -8,6 +8,11 @@ export type SharedSource = { id: string; deviceId: string; deviceName: string; n
 
 let requestCounter = 0;
 
+// Keeps typing, clicks and scrolling in order while the previous action is still being delivered.
+type Live = { type: 'input'; text: string; enter: false } | { type: 'key'; key: string; modifiers: string[] }
+  | { type: 'pointer'; frameId: number; x: number; y: number; button: 'left' | 'right' }
+  | { type: 'scroll'; frameId: number; x: number; y: number; deltaX: number; deltaY: number };
+
 export function useRelay(server: string, token: string) {
   const [sources, setSources] = useState<SharedSource[]>([]);
   const [selected, setSelected] = useState<SharedSource | null>(null);
@@ -16,7 +21,9 @@ export function useRelay(server: string, token: string) {
   const [status, setStatus] = useState('Connecting…');
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeText] = useState('');
+  const [failed, setFailed] = useState(false);
+  function setNotice(text: string, failed = false) { setNoticeText(text); setFailed(failed); }
   const socket = useRef<WebSocket | null>(null);
   const selection = useRef<SharedSource | null>(null);
   const subscribed = useRef(false);
@@ -24,9 +31,10 @@ export function useRelay(server: string, token: string) {
   // Text whose delivery failed or is unknown, returned to the composer but never resent automatically.
   const [undelivered, setUndelivered] = useState<{ text: string } | null>(null);
   const inFlightText = useRef<string | null>(null);
+  const queue = useRef<Live[]>([]);
   function returnText() { if (inFlightText.current !== null) setUndelivered({ text: inFlightText.current }); }
   function resetDelivery() {
-    subscribed.current = false; inFlight.current = null; inFlightText.current = null;
+    subscribed.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
     setReady(false); setPending(false);
   }
   useEffect(() => {
@@ -76,17 +84,25 @@ export function useRelay(server: string, token: string) {
           && message.sourceId === selection.current?.id) { subscribed.current = true; setReady(true); }
         if (message.type === 'frame' && subscribed.current && selection.current?.kind === 'window' && message.sourceId === selection.current?.id) setFrame(message);
         if (message.type === 'screen' && subscribed.current && selection.current?.kind === 'terminal' && message.sourceId === selection.current?.id) setText(message.text);
-        if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.'); }
+        if (message.type === 'source.closed') { resetDelivery(); setText(''); setFrame(null); setNotice('The shared source closed.', true); }
         if (message.type === 'result' && inFlight.current !== null && message.requestId === inFlight.current) {
           if (!message.ok) returnText();
-          inFlight.current = null; inFlightText.current = null; setPending(false); setNotice(message.ok ? (selection.current?.kind === 'window' ? 'Input delivered to the window.' : 'Input delivered to the terminal.') : message.error || 'Input delivery failed. Check the shared source before trying again.');
+          const typed = inFlightText.current !== null;
+          inFlight.current = null; inFlightText.current = null; setPending(false);
+          if (message.ok) setNotice(typed ? 'Sent.' : '');
+          else {
+            // Later keystrokes were aimed at the same place, so they must not land somewhere else.
+            queue.current = [];
+            setNotice(message.error || 'Input delivery failed. Check the shared source before trying again.', true);
+          }
+          pump();
         }
       };
       function lost(code: number) {
         if (!current()) return;
         clearTimeout(handshake); clearInterval(heartbeat); socket.current = null;
         returnText(); resetDelivery(); setSources([]); setFrame(null); setText('');
-        setNotice('Connection lost. Check the shared source before resending any pending input.');
+        setNotice('Connection lost. Check the shared source before resending any pending input.', true);
         setStatus(code === 1008 ? 'Sign in again to reconnect' : (code === 1002 || code === 4002) ? 'Relay protocol error · reload to reconnect' : 'Disconnected · reconnecting…');
         if (code !== 1008 && code !== 1002 && code !== 4002) retry = setTimeout(connect, 3000);
       }
@@ -97,36 +113,52 @@ export function useRelay(server: string, token: string) {
     return () => { stopped = true; clearTimeout(retry); clearTimeout(handshake); clearInterval(heartbeat); socket.current?.close(); };
   }, [server, token]);
   function select(source: SharedSource) {
-    if (socket.current?.readyState !== WebSocket.OPEN) { setNotice('Wait for the connection before selecting a source.'); return; }
+    if (socket.current?.readyState !== WebSocket.OPEN) { setNotice('Wait for the connection before selecting a source.', true); return; }
     resetDelivery(); selection.current = source; setSelected(source); setText(''); setFrame(null); setNotice('');
     socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id }));
   }
   function deliver(payload: object) {
     if (!subscribed.current || !selection.current?.interactive || inFlight.current !== null || socket.current?.readyState !== WebSocket.OPEN) return false;
     const requestId = `${Date.now()}-${++requestCounter}`; inFlight.current = requestId;
-    setPending(true); setNotice('Sending…');
+    setPending(true);
     socket.current.send(JSON.stringify({ ...payload, requestId }));
     return true;
   }
-  function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setReady(false); }
+  function pump() { if (queue.current.length && deliver(queue.current[0])) queue.current.shift(); }
+  function live(action: Live, repeated = false) {
+    if (!subscribed.current || !selection.current?.interactive) return false;
+    const waiting = queue.current, last = waiting.at(-1);
+    if (action.type === 'input' && last?.type === 'input' && last.text.length + action.text.length <= 8000) last.text += action.text;
+    else if (action.type === 'scroll' && last?.type === 'scroll') {
+      const limit = (value: number) => Math.max(-20, Math.min(20, value));
+      Object.assign(last, action, { deltaX: limit(last.deltaX + action.deltaX), deltaY: limit(last.deltaY + action.deltaY) });
+      if (!last.deltaX && !last.deltaY) waiting.pop();
+    } else if (waiting.length >= (repeated ? 3 : 200)) return false; // A held key must not keep going after release.
+    else waiting.push(action);
+    pump();
+    return true;
+  }
   const input = (text: string, enter = true) => {
     if (!deliver({ type: 'input', text, enter })) return false;
     inFlightText.current = text;
     return true;
   };
-  const pressKey = (key: string, modifiers: string[] = []) => deliver({ type: 'key', key, modifiers });
+  const type = (text: string) => live({ type: 'input', text, enter: false });
+  const pressKey = (key: string, modifiers: string[] = [], repeated = false) => live({ type: 'key', key, modifiers }, repeated);
   const pointer = (x: number, y: number, button: 'left' | 'right' = 'left') => {
     if (!frame || selected?.kind !== 'window') return false;
     if (![x, y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return false;
-    return deliver({ type: 'pointer', frameId: frame.frameId, x, y, button });
+    return live({ type: 'pointer', frameId: frame.frameId, x, y, button });
   };
   const scroll = (x: number, y: number, deltaX: number, deltaY: number) => {
     if (!frame || selected?.kind !== 'window') return false;
-    return deliver({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY });
+    return live({ type: 'scroll', frameId: frame.frameId, x, y, deltaX, deltaY });
   };
   const drag = (points: { x: number; y: number }[], durationMs: number, frameId = frame?.frameId) => {
     if (!frame || selected?.kind !== 'window' || frameId === undefined) return false;
     return deliver({ type: 'drag', frameId, points, durationMs, button: 'left' });
   };
-  return { scroll, drag, frame, pointer, pressKey, clear, sources, selected, text, status, ready, pending, notice, select, input, undelivered };
+  function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
+  const interactive = ready && !!selected?.interactive;
+  return { scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, status, ready, pending, notice, failed, select, input, undelivered };
 }

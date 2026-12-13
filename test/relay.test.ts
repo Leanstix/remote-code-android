@@ -11,12 +11,13 @@ test('MOBILE-AUTH credentials are sent in the first message over WSS',async t=>{
 
 test('MOBILE-PENDING input is atomic and only the matching acknowledgment can release it',async t=>{
  const f=await fixture(t);await f.select();let results:boolean[]=[];
- await act(async()=>{results=[f.state.input('one\ntwo',false),f.state.pressKey('Enter')];});
- assert.deepEqual(results,[true,false]);assert.equal(f.state.pending,true);
- const request=f.socket.sent.at(-1);
+ await act(async()=>{results=[f.state.input('one\ntwo',false),f.state.input('again'),f.state.pressKey('Enter')];});
+ // A second message is refused; a key waits behind the first and is dropped if that fails.
+ assert.deepEqual(results,[true,false,true]);assert.equal(f.state.pending,true);
+ const request=f.socket.sent.at(-1),count=f.socket.sent.length;assert.equal(request.type,'input');
  await act(async()=>{f.socket.message({type:'result',requestId:'unknown',ok:true});});assert.equal(f.state.pending,true);
  await act(async()=>{f.socket.message({type:'result',requestId:request.requestId,ok:false,error:'Focus changed'});});
- assert.equal(f.state.pending,false);assert.equal(f.state.notice,'Focus changed');
+ assert.equal(f.state.pending,false);assert.equal(f.state.notice,'Focus changed');assert.equal(f.state.failed,true);assert.equal(f.socket.sent.length,count);
 });
 
 test('MOBILE-SUBSCRIBE stale acknowledgments and images cannot activate a different device',async t=>{

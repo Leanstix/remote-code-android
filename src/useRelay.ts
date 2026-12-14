@@ -14,7 +14,7 @@ export type SharedSource = { id: string; deviceId: string; deviceName: string; n
   status?: 'working' | 'ready'; waiting?: Waiting[] };
 export type Device = { id: string; name: string; online?: boolean; lastSeen?: number | null };
 export type Entry = { who: 'you' | 'assistant' | 'step'; text: string; detail?: string };
-export type Question = { id: string; question: string; options: string[]; many?: boolean };
+export type Question = { id: string; question: string; options: string[]; many?: boolean; full?: string; about?: { text?: string; preview?: string }[] };
 export type Waiting = { id: string; kind: 'approval' | 'question'; title: string; detail?: string; questions?: Question[] };
 export type Reply = 'approve' | 'decline' | Record<string, string[]>;
 // 'refused' needs a new sign-in and 'broken' an app update; neither is retried.

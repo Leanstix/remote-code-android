@@ -4,16 +4,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './icons';
 import { useTheme } from './theme';
 
-type ButtonProps = { label: string; onPress(): void; kind?: 'main' | 'plain' | 'danger'; icon?: IconName; name?: string; hint?: string; disabled?: boolean; on?: boolean;
+type ButtonProps = { label: string; detail?: string; onPress(): void; kind?: 'main' | 'plain' | 'danger'; icon?: IconName; name?: string; hint?: string; disabled?: boolean; on?: boolean;
   role?: 'button' | 'switch' | 'checkbox'; iconOnly?: boolean; grow?: boolean };
-export function Button({ label, onPress, kind, icon, name, hint, disabled, on, role = 'button', iconOnly, grow }: ButtonProps) {
+export function Button({ label, detail, onPress, kind, icon, name, hint, disabled, on, role = 'button', iconOnly, grow }: ButtonProps) {
   const { c, s } = useTheme();
   const color = kind === 'main' ? c.onBrand : kind === 'danger' ? c.callText : c.ink;
-  return <Pressable accessibilityRole={role} accessibilityLabel={name} accessibilityHint={hint} disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole={role} accessibilityLabel={name ?? (detail ? label : undefined)} accessibilityHint={hint ?? detail} disabled={disabled} onPress={onPress}
     accessibilityState={{ disabled: !!disabled, ...(on === undefined ? {} : role === 'button' ? { selected: on } : { checked: on }) }}
     style={({ pressed }) => [s.button, kind === 'main' && s.buttonMain, kind === 'plain' && s.buttonPlain, kind === 'danger' && s.buttonDanger, on && s.buttonOn, iconOnly && s.square, grow && { flexGrow: 1 }, disabled && s.off, pressed && s.pressed]}>
     {icon && <Icon name={icon} size={20} color={color} />}
-    {!iconOnly && <Text style={[s.buttonText, { color }]}>{label}</Text>}</Pressable>;
+    {iconOnly ? null : detail ? <View style={s.buttonTwo}><Text style={[s.buttonText, s.strong, { color }]}>{label}</Text><Text style={s.buttonDetail}>{detail}</Text></View>
+      : <Text style={[s.buttonText, { color }]}>{label}</Text>}</Pressable>;
 }
 
 export function Field({ style, ...props }: TextInputProps) {

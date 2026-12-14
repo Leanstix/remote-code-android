@@ -57,7 +57,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   const composer = <>{sideways && thenEnter}<View style={s.composer}>
     <Field multiline style={s.message} value={draft} onChangeText={setDraft} editable={interactive} maxLength={8000} disableFullscreenUI
       autoCapitalize={isChat ? 'sentences' : 'none'} autoCorrect={isChat} spellCheck={isChat} accessibilityLabel={isChat ? 'Message to AI session' : isWindow ? 'Text for application' : 'Message to terminal'}
-      placeholder={isChat ? 'Send a follow-up' : isWindow ? 'Type in the window' : 'Type a command or reply'} />
+      placeholder={isChat ? selected.status === 'working' ? 'Add something while it works' : 'Send a follow-up' : isWindow ? 'Type in the window' : 'Type a command or reply'} />
     {!sideways && thenEnter}
     <Button kind="main" iconOnly icon="send" label="Send" name="Send" disabled={!interactive || relay.pending || !draft.trim()}
       onPress={() => { if (relay.input(draft, isWindow ? enter : true)) setDraft(''); }} /></View></>;

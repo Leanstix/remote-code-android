@@ -399,6 +399,15 @@ test('SCREEN-WAITING questions take one tap, several answers, or your own words'
   await f.press('Web'); await f.press('Phone'); await f.type('Your answer to: Why?', ' Because '); await f.press('Send answer');
   assert.deepEqual(socket.sent.at(-1).reply, { a: ['Web', 'Phone'], b: ['Because'] });
 });
+test('SCREEN-WAITING choices show what they mean and their code, and each question takes your own words', async t => {
+  const f = await start(t, { saved });
+  const socket = await f.connectWith(modern, { ...chat, waiting: [{ id: 'q', kind: 'question', title: 'Which?', questions: [
+    { id: 'a', question: 'Which… (shortened)', full: 'Which version stays under 30 seconds?', options: ['Version A', 'Version B'], about: [{ text: 'Uses max' }, { text: 'Uses min', preview: 'Math.min(30_000, wait)' }] },
+    { id: 'b', question: 'When?', options: ['Now', 'Later'] }] }] });
+  assert.match(f.screen(), /stays under 30 seconds/); assert.match(f.screen(), /Uses max/); assert.match(f.screen(), /Math\.min\(30_000, wait\)/);
+  await f.press('Version B'); await f.press('Write my own answer to: When?'); await f.type('Your answer to: When?', 'Friday'); await f.press('Send answer');
+  assert.deepEqual(socket.sent.at(-1).reply, { a: ['Version B'], b: ['Friday'] });
+});
 test('SCREEN-WAITING something shared to watch only cannot be answered', async t => {
   const f = await start(t, { saved }); await f.connectWith(modern, { ...chat, interactive: false, waiting: [approval] });
   assert.equal(f.button('Approve').props.disabled, true); assert.match(f.screen(), /answer it on the computer/);

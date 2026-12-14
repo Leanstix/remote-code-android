@@ -16,7 +16,8 @@ const object=(value:unknown)=>value!==null&&typeof value==='object'&&!Array.isAr
 const optional=(value:unknown,check:(value:unknown)=>boolean)=>value===undefined||check(value);
 const list=(value:unknown,max:number,check:(value:unknown)=>boolean)=>Array.isArray(value)&&value.length<=max&&value.every(check);
 const picture=(value:unknown)=>text(value,1_000_000)&&/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value);
-function question(value:unknown){const q=object(value);return !!q&&text(q.id,500)&&text(q.question,500)&&list(q.options,8,option=>text(option,200))&&optional(q.many,many=>typeof many==='boolean');}
+function about(value:unknown){const a=object(value);return !!a&&optional(a.text,value=>text(value,1_000,0))&&optional(a.preview,value=>text(value,4_000,0));}
+function question(value:unknown){const q=object(value);return !!q&&text(q.id,500)&&text(q.question,500)&&list(q.options,8,option=>text(option,200))&&optional(q.many,many=>typeof many==='boolean')&&optional(q.full,full=>text(full,4_000))&&optional(q.about,value=>list(value,8,about));}
 function waiting(value:unknown){const w=object(value);return !!w&&text(w.id,100)&&(w.kind==='approval'||(w.kind==='question'&&list(w.questions,6,question)))&&text(w.title,200)&&optional(w.detail,detail=>text(detail,2_000,0));}
 function entry(value:unknown){const e=object(value);return !!e&&(e.who==='you'||e.who==='assistant'||e.who==='step')&&text(e.text,20_000,0)&&optional(e.detail,detail=>text(detail,8_000,0));}
 function device(value:unknown){const d=object(value);return !!d&&text(d.id,100)&&text(d.name,80)&&typeof d.online==='boolean'&&(d.lastSeen===undefined||d.lastSeen===null||integer(d.lastSeen,0,Number.MAX_SAFE_INTEGER));}

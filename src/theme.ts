@@ -30,6 +30,8 @@ const make = (c: Colors) => StyleSheet.create({
   buttonPlain: { backgroundColor: 'transparent', borderColor: 'transparent' },
   buttonOn: { backgroundColor: c.tint, borderColor: c.brand },
   buttonDanger: { backgroundColor: c.callSoft, borderColor: c.callSoft },
+  buttonTwo: { flex: 1, gap: 2, paddingVertical: 10 },
+  buttonDetail: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: c.mute },
   buttonText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: c.ink },
   square: { width: 46, paddingHorizontal: 0 },
   off: { opacity: 0.45 },

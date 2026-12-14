@@ -488,3 +488,23 @@ test('SCREEN-SHARE explains each kind, and whether it can be controlled', async 
   await pick('Terminal'); assert.match(f.screen(), /--pane %0 --interactive/); await f.press('Watch only'); assert.match(f.screen(), /--pane %0(?! --interactive)/);
   await pick('App window'); assert.match(f.screen(), /portal:window/); await f.press('Close'); assert.doesNotMatch(f.screen(), /portal:window/);
 });
+
+test('SCREEN-SETTINGS permissions, model and reasoning are changed from the conversation', async t => {
+  const f = await start(t, { saved });
+  const settings = [{ id: 'permissions', value: 'default', options: [{ value: 'default', label: 'Ask first', about: 'Asks first.' }, { value: 'auto', label: 'Auto', about: 'Works without asking.' }] },
+    { id: 'effort', options: [{ value: 'low', label: 'Low' }, { value: 'high', label: 'High' }] }];
+  const chat = { ...terminal, id: 'chat', name: 'Codex · Task', kind: 'chat', provider: 'codex', status: 'ready', settings };
+  const socket = await f.connect(chat); await f.press(/Task/);
+  assert.equal(f.offered('Permissions: Ask first'), false, 'Nothing can be changed before the conversation is open');
+  await receive(socket, { type: 'subscribed', deviceId: chat.deviceId, sourceId: chat.id });
+  const sent = () => socket.sent.filter(message => message.type === 'input');
+  await f.press('Permissions: Ask first'); assert.match(f.screen(), /Used from its next response\. Office remembers this for the project\./);
+  await f.press('Ask first'); assert.equal(sent().length, 0);
+  await f.press('Permissions: Ask first'); await f.press('Auto'); assert.deepEqual(sent().map(({ text, enter }) => ({ text, enter })), [{ text: '/set permissions auto', enter: true }]);
+  assert.equal(f.offered('Auto'), false, 'The sheet closes');
+  await receive(socket, { type: 'result', requestId: sent()[0].requestId, ok: true }); assert.match(f.screen(), /Permissions: Auto, from its next response\./);
+  await receive(socket, { type: 'sources', sources: [{ ...chat, settings: [{ ...settings[0], value: 'auto' }, settings[1]] }] }); assert.ok(f.offered('Permissions: Auto'));
+  await f.press('Reasoning: set on the computer'); await f.press('High'); assert.equal(sent()[1].text, '/set effort high');
+  await receive(socket, { type: 'result', requestId: sent()[1].requestId, ok: false, error: 'Codex does not offer that.' }); assert.match(f.screen(), /Codex does not offer that/);
+  await receive(socket, { type: 'sources', sources: [{ ...chat, settings: undefined }] }); assert.equal(f.offered('Permissions: Auto'), false);
+});

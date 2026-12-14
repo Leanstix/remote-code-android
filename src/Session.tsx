@@ -4,6 +4,7 @@ import { Conversations, Transcript } from './Conversation';
 import { kindOf } from './Home';
 import { Icon } from './icons';
 import { LiveKeys } from './LiveKeys';
+import { Settings } from './Settings';
 import { Shortcuts } from './Shortcuts';
 import { useTheme } from './theme';
 import { Button, Choice, Cursor, Feedback, Field, Sheet } from './ui';
@@ -69,7 +70,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
     {selected.aiWorkspace ? <ScrollView contentContainerStyle={[s.page, { gap: 18 }]}>{relay.pending ? <View style={s.entryStep}><Cursor /><Text style={s.hint}>Opening the conversation</Text></View>
       : <Text style={s.hint}>Continue a conversation, or start a new one. It runs in this project on {selected.deviceName}.</Text>}
       {relay.notice ? <Feedback text={relay.notice} failed={relay.failed} /> : null}<Conversations relay={relay} workspace={selected} />{watchOnly}</ScrollView>
-      : <Transcript relay={relay} source={selected} composer={<>{feedback}{watchOnly || composer}</>} />}
+      : <Transcript relay={relay} source={selected} composer={<>{feedback}{watchOnly || composer}<Settings relay={relay} source={selected} /></>} />}
     {list && workspace && <Sheet title="Conversations" onClose={() => setList(false)}><Conversations relay={relay} workspace={workspace} onPick={() => setList(false)} /></Sheet>}
   </View>;
 

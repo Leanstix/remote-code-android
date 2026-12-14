@@ -5,7 +5,7 @@ Leave the desk while your coding assistant works. When Claude Code or Codex need
 ## What it does
 
 - **Home** shows what your assistants are waiting for, with buttons to answer, and everything that is shared now.
-- **AI workspaces** let you start or continue Claude Code and Codex conversations, approve or decline, answer questions, and stop a response.
+- **AI workspaces** let you start or continue Claude Code and Codex conversations, approve or decline, answer questions, and stop a response. Buttons under the message box change what the assistant may do without asking, its model, and how deeply it thinks.
 - **Terminals** can be watched, messaged, or typed into live, one key at a time.
 - **App windows** can be tapped, scrolled, dragged and zoomed.
 - **Computers** connects a computer with a code, names it, and shows whether it is online or when it last was.

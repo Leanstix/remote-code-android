@@ -11,11 +11,13 @@ export type SharedSource = { id: string; deviceId: string; deviceName: string; n
   // Absent when the computer does not offer to stay unlocked.
   keepUnlocked?: boolean; aiWorkspace?: boolean; workspaceId?: string; provider?: 'codex' | 'claude'; sessionId?: string;
   // Only newer computers report these.
-  status?: 'working' | 'ready'; waiting?: Waiting[] };
+  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[] };
 export type Device = { id: string; name: string; online?: boolean; lastSeen?: number | null };
 export type Entry = { who: 'you' | 'assistant' | 'step'; text: string; detail?: string };
 export type Question = { id: string; question: string; options: string[]; many?: boolean; full?: string; about?: { text?: string; preview?: string }[] };
 export type Waiting = { id: string; kind: 'approval' | 'question'; title: string; detail?: string; questions?: Question[] };
+// `value` is missing when the computer uses something that is not offered here.
+export type Setting = { id: 'permissions' | 'model' | 'effort'; value?: string; options: { value: string; label: string; about?: string }[] };
 export type Reply = 'approve' | 'decline' | Record<string, string[]>;
 // 'refused' needs a new sign-in and 'broken' an app update; neither is retried.
 export type Link = 'connecting' | 'connected' | 'reconnecting' | 'refused' | 'broken';
@@ -254,7 +256,12 @@ export function useRelay(server: string, token: string) {
     queued.current = command; setPending(true);
     return true;
   }
-  const command = (text: string) => !queue.current.length && deliver({ type: 'input', text, enter: true });
+  // `said` is shown once the computer confirms it.
+  const command = (text: string, said = '') => {
+    if (queue.current.length || !deliver({ type: 'input', text, enter: true })) return false;
+    done.current = said;
+    return true;
+  };
   // Answers something an assistant is waiting for, without opening its conversation. Resolves to the reason when it fails.
   const respond = (source: SharedSource, waitingId: string, reply: Reply) => new Promise<string>(resolve => {
     if (socket.current?.readyState !== WebSocket.OPEN) { resolve('Wait for the connection, then try again.'); return; }

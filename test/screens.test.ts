@@ -357,6 +357,23 @@ test('SCREEN-AI-WORKSPACE creates Claude and Codex conversations directly on the
  assert.equal(socket.sent.at(-1).text,'/open claude previous');
 });
 
+test('SCREEN-AI-ELSEWHERE a conversation open in VS Code is marked, followed, and answered only after it is closed there', async t => {
+  const f = await start(t, { saved });
+  const workspace = { ...terminal, id: 'workspace', name: 'AI workspace · project', kind: 'chat', aiWorkspace: true };
+  const child = { ...workspace, id: 'live', name: 'Claude Code · Weekly planning', aiWorkspace: false, workspaceId: 'workspace', provider: 'claude', sessionId: 's1', status: 'working', openIn: 'VS Code' };
+  const socket = await f.connect(workspace); await f.press(/^project, AI workspace/);
+  await receive(socket, { type: 'subscribed', deviceId: workspace.deviceId, sourceId: 'workspace' });
+  await receive(socket, { type: 'screen', sourceId: 'workspace', text: 'Choose', sessions: [{ provider: 'claude', id: 's1', name: 'Weekly planning', status: 'working', openIn: 'VS Code' }, { provider: 'codex', id: 's2', name: 'Paused task', status: 'ready', openIn: 'a terminal' }] });
+  assert.match(f.screen(), /Claude Code · Working in VS Code/); assert.match(f.screen(), /Codex · Open in a terminal/);
+  await f.press(/^Weekly planning/); const request = socket.sent.at(-1); assert.equal(request.text, '/open claude s1');
+  await receive(socket, { type: 'sources', sources: [workspace, child] }); await receive(socket, { type: 'result', requestId: request.requestId, ok: true, openedSourceId: 'live' });
+  await receive(socket, { type: 'subscribed', deviceId: child.deviceId, sourceId: 'live' });
+  await receive(socket, { type: 'screen', sourceId: 'live', text: 'Monday is full', messages: [{ who: 'assistant', text: 'Monday is full' }] });
+  assert.match(f.screen(), /Monday is full/); assert.match(f.screen(), /This is open in VS Code on /); assert.equal(f.offered('Send'), false); assert.equal(f.offered('Stop'), false);
+  await receive(socket, { type: 'sources', sources: [workspace, { ...child, status: 'ready', openIn: undefined }] });
+  assert.doesNotMatch(f.screen(), /This is open in VS Code/); await f.type(CHAT, 'And Tuesday?'); await f.press('Send'); assert.equal(socket.sent.at(-1).text, 'And Tuesday?');
+});
+
 test('SCREEN-SIGNIN an account can be created on the phone', async t => {
   const f = await start(t);
   await f.press('Create an account'); assert.match(f.screen(), /no password reset yet/);

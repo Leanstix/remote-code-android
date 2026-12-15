@@ -4,14 +4,15 @@ import { AppState } from 'react-native';
 
 export type WindowFrame = { sourceId: string; frameId: number; width: number; height: number; jpeg: string };
 
-export type AISession = { provider: 'codex' | 'claude'; id: string; name: string };
+// `openIn` is where else on the computer the conversation is open, such as VS Code.
+export type AISession = { provider: 'codex' | 'claude'; id: string; name: string; status?: 'working' | 'ready'; openIn?: string };
 
 export type SharedSource = { id: string; deviceId: string; deviceName: string; name: string;
   kind: 'terminal' | 'window' | 'chat'; interactive: boolean;
   // Absent when the computer does not offer to stay unlocked.
   keepUnlocked?: boolean; aiWorkspace?: boolean; workspaceId?: string; provider?: 'codex' | 'claude'; sessionId?: string;
   // Only newer computers report these.
-  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[] };
+  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[]; openIn?: string };
 export type Device = { id: string; name: string; online?: boolean; lastSeen?: number | null };
 export type Entry = { who: 'you' | 'assistant' | 'step'; text: string; detail?: string };
 export type Question = { id: string; question: string; options: string[]; many?: boolean; full?: string; about?: { text?: string; preview?: string }[] };

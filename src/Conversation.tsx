@@ -4,7 +4,7 @@ import { Icon } from './icons';
 import { useTheme } from './theme';
 import { Button, Cursor } from './ui';
 import { keyOf, type Entry, type SharedSource, type useRelay } from './useRelay';
-import { conversationName, WaitingCard } from './Waiting';
+import { conversationName, WaitingCard, whereabouts } from './Waiting';
 
 type Relay = ReturnType<typeof useRelay>;
 const maker = (provider?: string) => provider === 'codex' ? 'Codex' : 'Claude Code';
@@ -24,7 +24,7 @@ export function Conversations({ relay, workspace, onPick }: { relay: Relay; work
       const current = !!relay.selected && keyOf(relay.selected) === keyOf(source);
       return <View key={source.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Pressable style={({ pressed }) => [s.pick, s.grow, (current || pressed) && s.pickOn]} accessibilityRole="button" accessibilityState={{ selected: current }} onPress={() => { relay.select(source); onPick?.(); }}>
-          <View style={s.grow}><Text style={[s.text, s.strong]}>{conversationName(source)}</Text><Text style={s.hint}>{maker(source.provider)}</Text></View>
+          <View style={s.grow}><Text style={[s.text, s.strong]}>{conversationName(source)}</Text><Text style={s.hint}>{maker(source.provider)}{source.openIn && ` · Open in ${source.openIn}`}</Text></View>
           {source.waiting?.length ? <Text style={s.tag}>Needs you</Text> : source.status === 'working' ? <Text style={s.hint}>Working</Text> : null}</Pressable>
         <Button kind="plain" iconOnly icon="close" label="Close" name={`Close ${conversationName(source)}`} hint="Stops sharing this conversation. It stays saved on the computer."
           disabled={!idle} onPress={() => relay.manage(workspace, '/close ' + source.id)} /></View>;
@@ -32,7 +32,7 @@ export function Conversations({ relay, workspace, onPick }: { relay: Relay; work
     <View style={{ gap: 4 }}><View style={s.split}><Text style={[s.heading, s.grow]} accessibilityRole="header">Saved on {workspace.deviceName}</Text>
       <Button kind="plain" iconOnly icon="refresh" label="Refresh" name="Refresh conversations" disabled={!idle} onPress={() => relay.manage(workspace, '/refresh')} /></View>
       {saved.map(session => <Pressable key={session.provider + session.id} style={({ pressed }) => [s.pick, pressed && s.pickOn, !idle && s.off]} accessibilityRole="button" disabled={!idle}
-        onPress={() => manage(`/open ${session.provider} ${session.id}`)}><View style={s.grow}><Text style={[s.text, s.strong]}>{session.name}</Text><Text style={s.hint}>{maker(session.provider)}</Text></View>
+        onPress={() => manage(`/open ${session.provider} ${session.id}`)}><View style={s.grow}><Text style={[s.text, s.strong]}>{session.name}</Text><Text style={s.hint}>{[maker(session.provider), whereabouts(session)].filter(Boolean).join(' · ')}</Text></View>
         <Icon name="back" size={18} color={c.mute} turn /></Pressable>)}
       {saved.length === 0 && <Text style={s.hint}>{known ? 'No other conversations in this project yet.' : 'Looking for conversations…'}</Text>}</View>
   </View>;

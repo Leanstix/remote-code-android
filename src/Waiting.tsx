@@ -6,6 +6,8 @@ import { keyOf, type Reply, type SharedSource, type Waiting } from './useRelay';
 
 type Respond = (source: SharedSource, waitingId: string, reply: Reply) => Promise<string>;
 const assistant = (source: SharedSource) => source.provider === 'codex' ? 'Codex' : 'Claude Code';
+// "Working in VS Code", or nothing for a conversation that is only saved.
+export const whereabouts = ({ status, openIn }: Pick<SharedSource, 'status' | 'openIn'>) => status === 'working' ? openIn ? `Working in ${openIn}` : 'Working' : openIn ? `Open in ${openIn}` : '';
 // "Claude Code · Fix checkout" without the part that is shown next to it already.
 export const conversationName = (source: SharedSource) => source.name.replace(/^(Claude Code|Codex|AI workspace) · /, '');
 

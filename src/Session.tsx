@@ -22,6 +22,8 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   const sideways = useWindowDimensions().height < 480;
   const isWindow = selected.kind === 'window', isChat = selected.kind === 'chat', isTerminal = selected.kind === 'terminal';
   const workspace = selected.aiWorkspace ? selected : relay.sources.find(source => source.aiWorkspace && source.id === selected.workspaceId && source.deviceId === selected.deviceId);
+  // Replies belong where the conversation is open, so here it can only be watched until it is closed there.
+  const elsewhere = isChat ? selected.openIn : undefined;
   const [draft, setDraft] = useState(kept.drafts[keyOf(selected)] ?? '');
   const [enter, setEnter] = useState(true);
   const [keys, setKeys] = useState(kept.keys[selected.kind] ?? (isTerminal && !sideways));
@@ -38,7 +40,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   }, [relay.undelivered]);
   const follow = () => { if (following.current) output.current?.scrollToEnd({ animated: false }); };
 
-  const state = relay.link !== 'connected' ? 'Reconnecting' : !ready ? 'Opening' : !interactive ? 'Watch only' : 'Live';
+  const state = relay.link !== 'connected' ? 'Reconnecting' : !ready ? 'Opening' : !interactive || elsewhere ? 'Watch only' : 'Live';
   const feedback = <Feedback text={relay.notice} failed={relay.failed} pending={relay.pending} />;
   const waiting = relay.sources.filter(source => source !== selected && workspace && source.workspaceId === workspace.id && source.waiting?.length).length;
   const bar = <View style={[s.bar, isWindow && sideways && { minHeight: 48, paddingRight: 0, paddingLeft: 0, borderBottomWidth: 0 }]}>
@@ -46,7 +48,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
     <View style={s.grow}><Text style={s.name} numberOfLines={1} accessibilityRole="header">{isChat ? conversationName(selected) : selected.name}</Text>
       <Text style={s.hint} numberOfLines={1}>{kindOf(selected).label} on {selected.deviceName}</Text></View>
     {!selected.aiWorkspace && <View style={s.state} accessible accessibilityLiveRegion="polite" accessibilityLabel={state}><Cursor on={ready} />{state !== 'Live' || !(isChat || (isWindow && sideways)) ? <Text style={s.stateText}>{state}</Text> : null}</View>}
-    {isChat && selected.status === 'working' && interactive && <Button iconOnly icon="stop" label="Stop" name="Stop" disabled={relay.pending} onPress={() => relay.command('/stop')} />}
+    {isChat && selected.status === 'working' && interactive && !elsewhere && <Button iconOnly icon="stop" label="Stop" name="Stop" disabled={relay.pending} onPress={() => relay.command('/stop')} />}
     {workspace && !selected.aiWorkspace && <View><Button iconOnly icon="chat" label="Conversations" name="Conversations" onPress={() => setList(true)} />
       {waiting > 0 && <View style={[s.badge, { left: 32 }]} pointerEvents="none"><Text style={s.badgeText}>{waiting}</Text></View>}</View>}
     {interactive && selected.keepUnlocked !== undefined && <Button iconOnly role="switch" on={selected.keepUnlocked} icon={selected.keepUnlocked ? 'unlock' : 'lock'} label="Keep unlocked" name="Keep computer unlocked"
@@ -66,11 +68,14 @@ export function Session({ relay, selected, kept, onShare }: Props) {
     <Text style={[s.hint, s.grow]}>You can watch this but not type in it. To type, share it again from {selected.deviceName} and allow control.</Text></View>
     <Button label="How to share it" onPress={onShare} /></View>;
 
+  const openElsewhere = ready && elsewhere && <View style={[s.empty, { flexDirection: 'row', gap: 12 }]}><Icon name="eye" />
+    <Text style={[s.hint, s.grow]}>This is open in {elsewhere} on {selected.deviceName}, so you can follow it here but not reply. To reply from here, close it there first.</Text></View>;
+
   if (isChat) return <View style={s.screen}>{bar}
     {selected.aiWorkspace ? <ScrollView contentContainerStyle={[s.page, { gap: 18 }]}>{relay.pending ? <View style={s.entryStep}><Cursor /><Text style={s.hint}>Opening the conversation</Text></View>
       : <Text style={s.hint}>Continue a conversation, or start a new one. It runs in this project on {selected.deviceName}.</Text>}
       {relay.notice ? <Feedback text={relay.notice} failed={relay.failed} /> : null}<Conversations relay={relay} workspace={selected} />{watchOnly}</ScrollView>
-      : <Transcript relay={relay} source={selected} composer={<>{feedback}{watchOnly || composer}<Settings relay={relay} source={selected} /></>} />}
+      : <Transcript relay={relay} source={selected} composer={<>{feedback}{watchOnly || openElsewhere || <>{composer}<Settings relay={relay} source={selected} /></>}</>} />}
     {list && workspace && <Sheet title="Conversations" onClose={() => setList(false)}><Conversations relay={relay} workspace={workspace} onPick={() => setList(false)} /></Sheet>}
   </View>;
 

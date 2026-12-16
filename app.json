@@ -27,6 +27,12 @@
     },
     "plugins": [
       "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": false
+        }
+      ],
       "expo-font",
       [
         "expo-splash-screen",

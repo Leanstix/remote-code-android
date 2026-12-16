@@ -107,7 +107,7 @@ function Grid({ table }: { table: Table }) {
   // Spare room is shared the same way in every row, so the columns stay straight.
   const row = (cells: string[], style: object, text: object) => cells.map((cell, at) => <View key={at} style={[s.cell, { flexBasis: widths[at], flexGrow: widths[at] }, style]}>
     <Text selectable style={[s.cellText, { textAlign: table.align[at] }, text]}>{styled(cell, s)}</Text></View>);
-  return <ScrollView horizontal style={s.table} contentContainerStyle={{ minWidth: '100%' }}><View style={{ flexGrow: 1, minWidth: widths.reduce((sum, one) => sum + one, 0) }}>
+  return <ScrollView horizontal style={s.table} contentContainerStyle={{ minWidth: '100%' }}><View style={{ flexGrow: 1, width: widths.reduce((sum, one) => sum + one, 0) }}>
     <View style={[s.tableRow, s.tableHead]}>{row(table.head, { justifyContent: 'flex-end' }, s.strong)}</View>
     {table.rows.map((cells, index) => <View key={index} style={[s.tableRow, s.tableLine]}>{row(cells, {}, {})}</View>)}</View></ScrollView>;
 }

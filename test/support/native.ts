@@ -2,7 +2,7 @@
 import Module from 'node:module';
 import { join } from 'node:path';
 
-const native = ['react-native', 'react-native-safe-area-context', 'expo-status-bar', 'expo-secure-store', 'expo-font', 'react-native-svg'];
+const native = ['react-native', 'react-native-safe-area-context', 'expo-status-bar', 'expo-secure-store', 'expo-font', 'expo-audio', 'expo-keep-awake', 'react-native-svg'];
 const loader = Module as unknown as { _resolveFilename(request: string, ...rest: unknown[]): string };
 const resolve = loader._resolveFilename;
 loader._resolveFilename = function (request, ...rest) {

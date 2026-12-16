@@ -53,8 +53,10 @@ export const AudioModule = { AudioStream: class {
   constructor(public options: { sampleRate: number }) { microphone.streams.push(this); }
   addListener(_name: string, hear: (buffer: object) => void) { this.hear = hear; return { remove: () => { this.hear = undefined; } }; }
   async start() { if (microphone.broken) throw new Error('held by another app'); this.on = true; }
-  stop() { this.on = false; }
-  release() { this.released = true; }
+  // Like the phone, it refuses everything once it is released.
+  use() { if (this.released) throw new Error('Cannot use shared object that was already released'); }
+  stop() { this.use(); this.on = false; }
+  release() { this.use(); this.released = true; }
   say(seconds: number) { this.hear?.({ data: new Int16Array(seconds * this.options.sampleRate).fill(8000).buffer, sampleRate: this.options.sampleRate, channels: 1 }); }
 } };
 export const activateKeepAwakeAsync = async () => { microphone.awake = true; };

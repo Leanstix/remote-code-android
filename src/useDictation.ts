@@ -23,7 +23,9 @@ export function useDictation(relay: Pick<ReturnType<typeof useRelay>, 'ask' | 'r
   async function start() {
     if (current.current) return;
     const id = `${Date.now()}-${++counter}`, encode = encoder();
-    let sound: number[] = [], heard = 0, sending = false, finished = false, over = false, release = () => {};
+    let sound: number[] = [], heard = 0, sending = false, finished = false, over = false, stop = () => {};
+    // The microphone is let go of once; the phone refuses a second time.
+    const release = () => { const close = stop; stop = () => {}; close(); };
     const end = (problem = '') => {
       if (over) return;
       over = true; listening.current = false; release(); back.current?.(); current.current = null; setState('off'); setProblem(problem);
@@ -53,15 +55,15 @@ export function useDictation(relay: Pick<ReturnType<typeof useRelay>, 'ask' | 'r
       });
       if (over) return;
       if (!ready.current) { end(lost); return; }
-      const stop = await listen((samples, from) => {
+      const close = await listen((samples, from) => {
         if (finished || over) return;
         const bytes = encode(samples, from);
         for (const byte of bytes) sound.push(byte);
         heard += bytes.length; setSeconds(Math.floor(heard / rate));
         if (heard >= longest * rate) finish(); else void send();
       });
-      if (over) { stop(); return; }
-      listening.current = true; release = stop; setState('recording');
+      if (over) { close(); return; }
+      listening.current = true; stop = close; setState('recording');
     } catch (error) { end((error as Error).message); }
   }
   // Without the conversation there is nowhere to send it to.

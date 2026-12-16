@@ -6,6 +6,7 @@ Leave the desk while your coding assistant works. When Claude Code or Codex need
 
 - **Home** shows what your assistants are waiting for, with buttons to answer, and everything that is shared now.
 - **AI workspaces** let you start or continue Claude Code and Codex conversations, approve or decline, answer questions, and stop a response. Buttons under the message box change what the assistant may do without asking, its model, and how deeply it thinks.
+- **Dictation**: in an AI conversation, press the microphone and speak. Your own computer turns it into text, which waits in the message box until you send it. No speech service is used. The first time, the app offers the one-time download of about 160 MB that the computer needs for it.
 - **Terminals** can be watched, messaged, or typed into live, one key at a time.
 - **App windows** can be tapped, scrolled, dragged and zoomed.
 - **Computers** connects a computer with a code, names it, and shows whether it is online or when it last was.
@@ -54,8 +55,12 @@ Tap a text field in the window before typing, and choose whether Enter follows. 
 ## Good to know
 
 - The session is kept in Android's secure storage. The phone needs no pairing of its own: anything shared from a computer on the account appears by itself.
-- A dead connection is noticed within 30 seconds, for example after switching from Wi-Fi to mobile data. Coming back to the app reconnects at once.
+- On a weak connection you see the newest part of a conversation first and the rest as it arrives, and after that only what is new is sent. When the connection drops, what you were reading and writing stays, and the app picks up where it left off.
+- "Reconnecting" under a conversation's name means that your computer lost its own connection. It has a minute to come back before the conversation leaves the list. Nothing can be sent to it meanwhile, so nothing arrives late.
+- A connection that stays silent is replaced within a minute. Coming back to the app reconnects at once.
 - A message that fails, or may not have arrived, returns to the message box. It is never sent again by itself.
+- Dictation goes on while the connection is gone, and what you said is sent once it is back, within five minutes. A recording ends when you leave the app, since Android lets only the app in front listen, and its text is there when you return. The screen stays on while you speak, for up to five minutes.
+- Pictures of app windows cannot be sent as changes, so on a weak connection they only follow more slowly.
 - App windows update about once a second.
 
 ## Dependencies

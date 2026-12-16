@@ -1,4 +1,5 @@
 import {readRelayMessage} from './relayMessages';
+import { apply, mark } from './changes';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
@@ -12,7 +13,11 @@ export type SharedSource = { id: string; deviceId: string; deviceName: string; n
   // Absent when the computer does not offer to stay unlocked.
   keepUnlocked?: boolean; aiWorkspace?: boolean; workspaceId?: string; provider?: 'codex' | 'claude'; sessionId?: string;
   // Only newer computers report these.
-  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[]; openIn?: string };
+  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[]; openIn?: string;
+  // How much of what dictation needs is on the computer, from 0 to 100. Absent where it cannot turn speech into text.
+  dictation?: number;
+  // The computer lost its connection a moment ago and is expected back.
+  away?: boolean };
 export type Device = { id: string; name: string; online?: boolean; lastSeen?: number | null };
 export type Entry = { who: 'you' | 'assistant' | 'step'; text: string; detail?: string };
 export type Question = { id: string; question: string; options: string[]; many?: boolean; full?: string; about?: { text?: string; preview?: string }[] };
@@ -45,7 +50,7 @@ export function useRelay(server: string, token: string) {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
   const [features, setFeatures] = useState<string[]>([]);
-  const replies = useRef(new Map<string, (error: string) => void>());
+  const replies = useRef(new Map<string, (error: string, text?: string, retry?: boolean) => void>());
   // A workspace command chosen while another conversation is open, sent once the workspace answers.
   const queued = useRef<string | null>(null);
   const available = useRef<SharedSource[]>([]);
@@ -61,6 +66,10 @@ export function useRelay(server: string, token: string) {
   const socket = useRef<WebSocket | null>(null);
   const selection = useRef<SharedSource | null>(null);
   const subscribed = useRef(false);
+  // Asked for once on every connection. A second answer would hold changes to a screen that has moved on since.
+  const asked = useRef(false);
+  // The last screen of the open conversation as the relay wrote it. After a lost connection only what is new since then is sent.
+  const screen = useRef<{ of: string; text: string } | null>(null);
   const inFlight = useRef<string | null>(null);
   // Text whose delivery failed or is unknown, returned to the composer but never resent automatically.
   const [undelivered, setUndelivered] = useState<{ text: string } | null>(null);
@@ -70,17 +79,23 @@ export function useRelay(server: string, token: string) {
   // The relay disconnects peers that send too often, so fast typing is joined instead.
   const pace = useRef<{ interval: number; last: number; timer?: ReturnType<typeof setTimeout> }>({ interval: 200, last: 0 });
   function returnText() { if (inFlightText.current !== null) setUndelivered({ text: inFlightText.current }); }
-  function resetDelivery() {
-    subscribed.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
+  const subscribe = (source: SharedSource) => {
+    asked.current = true;
+    socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id, changes: true,
+      ...(screen.current?.of === keyOf(source) ? { holds: mark(screen.current.text) } : {}) }));
+  };
+  function resetDelivery(keep = false) {
+    subscribed.current = asked.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
     clearTimeout(pace.current.timer); pace.current.timer = undefined;
     queued.current = null;
-    setReady(false); setPending(false); setMessages(null);
+    setReady(false); setPending(false); if (!keep) { screen.current = null; setMessages(null); }
   }
   useEffect(() => {
     resetDelivery(); setUndelivered(null); selection.current = null; setSelected(null); setSources([]); setText(''); setFrame(null);
     setSessions({}); setDevices(null); setPreviews({}); setFeatures([]);
     setLink('connecting'); setDiscovering(true);
-    let stopped = false;
+    let stopped = false, tries = 0;
+    available.current = [];
     let background = AppState.currentState != null && AppState.currentState !== 'active';
     let rejected = false;
     let protocolRetries = 0;
@@ -95,34 +110,47 @@ export function useRelay(server: string, token: string) {
       const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/v1/connect`);
       socket.current = ws;
       const current = () => !stopped && socket.current === ws;
-      let awaitingPong = false;
+      // A weak network may stay silent for a while and go on. Three questions without any answer are a dead link.
+      let silent = 0;
       // A phone that changed networks or slept keeps a socket that looks open but is
       // dead, and its close event can take minutes. Replace it without waiting.
       const abandon = () => { lost(1006); ws.close(); };
       disconnect = abandon;
-      handshake = setTimeout(abandon, 20_000);
+      handshake = setTimeout(abandon, 45_000);
       ws.onopen = () => { if (current()) ws.send(JSON.stringify({ type: 'auth', role: 'client', token })); };
       ws.onmessage = event => {
         if (!current()) return;
-        awaitingPong = false;
+        silent = 0;
         let message;
-        try { message = readRelayMessage(event.data); } catch { ws.close(4002, 'Invalid relay message'); return; }
+        try {
+          message = readRelayMessage(event.data);
+          const open = selection.current, about = message.type === 'screen' || message.type === 'screen.changes' ? message.sourceId : undefined;
+          if (about !== undefined && subscribed.current && open && open.kind !== 'window' && open.id === about) {
+            let text = event.data as string;
+            if (message.type === 'screen.changes') {
+              // Changes to another screen than the one here are of no use. Ask for all of it, and ignore the rest until it comes.
+              try { text = apply(screen.current?.text, message.steps); } catch { screen.current = null; subscribed.current = false; setReady(false); subscribe(open); return; }
+              message = readRelayMessage(text);
+            }
+            screen.current = { of: keyOf(open), text };
+          }
+        } catch { ws.close(4002, 'Invalid relay message'); return; }
         if (message.type === 'ready') {
-          setLink('connected');
+          setLink('connected'); tries = 0;
           pace.current.interval = message.inputInterval ?? 200;
           setFeatures(message.features ?? []);
           // Older servers close the connection on messages they do not know.
           if (message.features?.includes('devices')) ws.send(JSON.stringify({ type: 'watch' }));
           clearTimeout(handshake); clearInterval(heartbeat);
           if (message.heartbeat) heartbeat = setInterval(() => {
-            if (awaitingPong) { abandon(); return; }
-            awaitingPong = true;
+            if (silent >= 3) { abandon(); return; }
+            silent++;
             ws.send(JSON.stringify({ type: 'ping' }));
           }, 15_000);
         }
         if (message.type === 'devices') setDevices(message.devices);
         if (message.type === 'preview') setPreviews(all => ({ ...all, [keyOf({ id: message.sourceId, deviceId: message.deviceId })]: { jpeg: message.jpeg, text: message.text } }));
-        if (message.type === 'result') { replies.current.get(message.requestId)?.(message.ok ? '' : message.error || 'That could not be delivered. Try again.'); replies.current.delete(message.requestId); }
+        if (message.type === 'result') { replies.current.get(message.requestId)?.(message.ok ? '' : message.error || 'That could not be delivered. Try again.', message.text, message.retry); replies.current.delete(message.requestId); }
         if (message.type === 'sources') {
           available.current = message.sources; setDiscovering(false);
           setSources(message.sources);
@@ -132,7 +160,7 @@ export function useRelay(server: string, token: string) {
             if (updated.kind !== current?.kind) { resetDelivery(); setText(''); setFrame(null); }
             selection.current = updated;
             setSelected(updated);
-            if (!subscribed.current) ws.send(JSON.stringify({ type: 'subscribe', deviceId: updated.deviceId, sourceId: updated.id }));
+            if (!asked.current) subscribe(updated);
           } else if (current) { resetDelivery(); setSelected(null); selection.current = null; setText(''); setFrame(null); }
         }
         if (message.type === 'subscribed' && message.deviceId === selection.current?.deviceId
@@ -171,14 +199,16 @@ export function useRelay(server: string, token: string) {
         for (const settle of replies.current.values()) settle('The connection was lost. Check whether your answer arrived.');
         replies.current.clear();
         const uncertain = inFlight.current !== null || queue.current.length > 0;
-        returnText(); resetDelivery(); setSources([]); setDiscovering(true); setFrame(null); setText('');
+        // What was last seen stays to be read. Only pictures go, as they would invite clicks on what may have moved.
+        returnText(); resetDelivery(true); setFrame(null);
+        if (!available.current.length) setDiscovering(true);
         // With nothing under way the connection banner already says everything.
         if (uncertain) setNotice('Connection lost. Check the shared source before resending any pending input.', true);
         rejected = code === 1008;
         // One unreadable message may be a damaged connection; a second means this app is too old.
         const broken = (code === 1002 || code === 4002) && protocolRetries++ >= 1;
         setLink(rejected ? 'refused' : broken ? 'broken' : 'reconnecting');
-        if (!rejected && !broken && !background) retry = setTimeout(connect, 3000);
+        if (!rejected && !broken && !background) retry = setTimeout(connect, Math.min(3000, 1000 * 2 ** tries++));
       }
       ws.onclose = event => lost(event.code);
       ws.onerror = () => ws.close();
@@ -197,7 +227,7 @@ export function useRelay(server: string, token: string) {
   function select(source: SharedSource) {
     if (socket.current?.readyState !== WebSocket.OPEN) { setNotice('Wait for the connection before selecting a source.', true); return; }
     resetDelivery(); selection.current = source; setSelected(source); setText(''); setFrame(null); setNotice('');
-    socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id }));
+    subscribe(source);
   }
   function deliver(payload: object) {
     if (!subscribed.current || !selection.current?.interactive || inFlight.current !== null || socket.current?.readyState !== WebSocket.OPEN) return false;
@@ -270,11 +300,18 @@ export function useRelay(server: string, token: string) {
     replies.current.set(requestId, resolve);
     socket.current.send(JSON.stringify({ type: 'respond', requestId, deviceId: source.deviceId, sourceId: source.id, waitingId, reply }));
   });
+  // For the selected conversation, beside whatever is being sent to it.
+  const ask = (payload: object) => new Promise<{ error: string; text?: string; retry?: boolean }>(resolve => {
+    if (!subscribed.current || socket.current?.readyState !== WebSocket.OPEN) { resolve({ error: 'Wait for the connection, then try again.', retry: true }); return; }
+    const requestId = nextRequest();
+    replies.current.set(requestId, (error, text, retry) => resolve(socket.current ? { error, text, retry } : { error: 'The connection was lost. Try again.', retry: true }));
+    socket.current.send(JSON.stringify({ ...payload, requestId }));
+  });
   function preview(shown: SharedSource[]) {
     if (!features.includes('preview') || socket.current?.readyState !== WebSocket.OPEN) return;
     for (const source of shown) socket.current.send(JSON.stringify({ type: 'preview', deviceId: source.deviceId, sourceId: source.id }));
   }
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
   const interactive = ready && !!selected?.interactive;
-  return { sessions, messages, devices, previews, features, respond, preview, command, manage, keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, link, discovering, ready, pending, notice, failed, select, input, undelivered };
+  return { sessions, messages, devices, previews, features, respond, ask, preview, command, manage, keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, link, discovering, ready, pending, notice, failed, select, input, undelivered };
 }

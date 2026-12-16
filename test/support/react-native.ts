@@ -45,3 +45,19 @@ export function changeAppState(state: string) {
 export const BackHandler = { addEventListener: (_name: string, handler: () => boolean) => {
   backHandlers.push(handler); return { remove: () => { backHandlers.splice(backHandlers.indexOf(handler), 1); } };
 } };
+// A microphone that hears what a test says, and Android's question about it.
+export const microphone = { streams: [] as any[], awake: false, broken: false, ask: async () => ({ granted: true }) };
+export const requestRecordingPermissionsAsync = () => microphone.ask();
+export const AudioModule = { AudioStream: class {
+  on = false; released = false; hear?: (buffer: object) => void;
+  constructor(public options: { sampleRate: number }) { microphone.streams.push(this); }
+  addListener(_name: string, hear: (buffer: object) => void) { this.hear = hear; return { remove: () => { this.hear = undefined; } }; }
+  async start() { if (microphone.broken) throw new Error('held by another app'); this.on = true; }
+  // Like the phone, it refuses everything once it is released.
+  use() { if (this.released) throw new Error('Cannot use shared object that was already released'); }
+  stop() { this.use(); this.on = false; }
+  release() { this.use(); this.released = true; }
+  say(seconds: number) { this.hear?.({ data: new Int16Array(seconds * this.options.sampleRate).fill(8000).buffer, sampleRate: this.options.sampleRate, channels: 1 }); }
+} };
+export const activateKeepAwakeAsync = async () => { microphone.awake = true; };
+export const deactivateKeepAwake = async () => { microphone.awake = false; };

@@ -95,7 +95,7 @@ test('SCREEN-DISCOVERY connection failures never show the empty-share setup inst
  await receive(socket,{type:'sources',sources:[terminal]});
  assert.match(f.screen(),/Claude: refactor/);
  await act(async()=>{socket.remoteClose(1011);});
- assert.match(f.screen(),/Looking for what you share/);
+ assert.match(f.screen(),/Connection lost, reconnecting/);assert.match(f.screen(),/Claude: refactor/,'what was last known stays');
  assert.doesNotMatch(f.screen(),/Nothing shared yet|remote-code panes|Pair the computer/);
 });
 test('SCREEN-SIGNIN password entry is hidden and insecure servers are refused before sending it', async t => {
@@ -345,7 +345,7 @@ test('SCREEN-AI-WORKSPACE creates Claude and Codex conversations directly on the
   const child={...terminal,id:provider+'-new',kind:'chat',name:label+' conversation',workspaceId:workspace.id,provider};sources.push(child);
   await receive(socket,{type:'sources',sources});
   await receive(socket,{type:'result',requestId:request.requestId,ok:true,openedSourceId:child.id});
-  assert.deepEqual(socket.sent.at(-1),{type:'subscribe',deviceId:child.deviceId,sourceId:child.id});
+  assert.deepEqual(socket.sent.at(-1),{type:'subscribe',deviceId:child.deviceId,sourceId:child.id,changes:true});
   await receive(socket,{type:'subscribed',deviceId:child.deviceId,sourceId:child.id});
   await receive(socket,{type:'screen',sourceId:child.id,text:'Ready '+label});
   await f.type(CHAT,'Hello '+label);await f.press('Send');

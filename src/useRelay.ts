@@ -12,7 +12,9 @@ export type SharedSource = { id: string; deviceId: string; deviceName: string; n
   // Absent when the computer does not offer to stay unlocked.
   keepUnlocked?: boolean; aiWorkspace?: boolean; workspaceId?: string; provider?: 'codex' | 'claude'; sessionId?: string;
   // Only newer computers report these.
-  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[]; openIn?: string };
+  status?: 'working' | 'ready'; waiting?: Waiting[]; settings?: Setting[]; openIn?: string;
+  // How much of what dictation needs is on the computer, from 0 to 100. Absent where it cannot turn speech into text.
+  dictation?: number };
 export type Device = { id: string; name: string; online?: boolean; lastSeen?: number | null };
 export type Entry = { who: 'you' | 'assistant' | 'step'; text: string; detail?: string };
 export type Question = { id: string; question: string; options: string[]; many?: boolean; full?: string; about?: { text?: string; preview?: string }[] };
@@ -45,7 +47,7 @@ export function useRelay(server: string, token: string) {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [previews, setPreviews] = useState<Record<string, Preview>>({});
   const [features, setFeatures] = useState<string[]>([]);
-  const replies = useRef(new Map<string, (error: string) => void>());
+  const replies = useRef(new Map<string, (error: string, text?: string) => void>());
   // A workspace command chosen while another conversation is open, sent once the workspace answers.
   const queued = useRef<string | null>(null);
   const available = useRef<SharedSource[]>([]);
@@ -122,7 +124,7 @@ export function useRelay(server: string, token: string) {
         }
         if (message.type === 'devices') setDevices(message.devices);
         if (message.type === 'preview') setPreviews(all => ({ ...all, [keyOf({ id: message.sourceId, deviceId: message.deviceId })]: { jpeg: message.jpeg, text: message.text } }));
-        if (message.type === 'result') { replies.current.get(message.requestId)?.(message.ok ? '' : message.error || 'That could not be delivered. Try again.'); replies.current.delete(message.requestId); }
+        if (message.type === 'result') { replies.current.get(message.requestId)?.(message.ok ? '' : message.error || 'That could not be delivered. Try again.', message.text); replies.current.delete(message.requestId); }
         if (message.type === 'sources') {
           available.current = message.sources; setDiscovering(false);
           setSources(message.sources);
@@ -270,11 +272,18 @@ export function useRelay(server: string, token: string) {
     replies.current.set(requestId, resolve);
     socket.current.send(JSON.stringify({ type: 'respond', requestId, deviceId: source.deviceId, sourceId: source.id, waitingId, reply }));
   });
+  // For the selected conversation, beside whatever is being sent to it.
+  const ask = (payload: object) => new Promise<{ error: string; text?: string }>(resolve => {
+    if (!subscribed.current || socket.current?.readyState !== WebSocket.OPEN) { resolve({ error: 'Wait for the connection, then try again.' }); return; }
+    const requestId = nextRequest();
+    replies.current.set(requestId, (error, text) => resolve({ error: socket.current ? error : 'The connection was lost. Try again.', text }));
+    socket.current.send(JSON.stringify({ ...payload, requestId }));
+  });
   function preview(shown: SharedSource[]) {
     if (!features.includes('preview') || socket.current?.readyState !== WebSocket.OPEN) return;
     for (const source of shown) socket.current.send(JSON.stringify({ type: 'preview', deviceId: source.deviceId, sourceId: source.id }));
   }
   function clear() { resetDelivery(); selection.current = null; setSelected(null); setText(''); setFrame(null); setNotice(''); }
   const interactive = ready && !!selected?.interactive;
-  return { sessions, messages, devices, previews, features, respond, preview, command, manage, keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, link, discovering, ready, pending, notice, failed, select, input, undelivered };
+  return { sessions, messages, devices, previews, features, respond, ask, preview, command, manage, keepUnlocked, scroll, drag, frame, pointer, pressKey, type, clear, sources, selected, interactive, text, link, discovering, ready, pending, notice, failed, select, input, undelivered };
 }

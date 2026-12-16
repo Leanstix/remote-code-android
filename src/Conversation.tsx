@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Icon } from './icons';
-import { useTheme } from './theme';
+import { withTables, type Table } from './table';
+import { useTheme, type Styles } from './theme';
 import { Button, Cursor } from './ui';
 import { keyOf, type Entry, type SharedSource, type useRelay } from './useRelay';
 import { conversationName, WaitingCard, whereabouts } from './Waiting';
@@ -82,8 +83,31 @@ function Reply({ children }: { children: string }) {
   const { s } = useTheme();
   return <View style={{ gap: 14 }}>{children.split(/^(```[^\n]*\n[\s\S]*?(?:\n```[ \t]*$|$(?![\s\S])))/m).map((part, index) => {
     if (part.startsWith('```')) return <ScrollView key={index} horizontal style={s.code}><Text selectable style={s.commandText}>{part.replace(/^```[^\n]*\n/, '').replace(/\n?```[ \t]*$/, '')}</Text></ScrollView>;
-    const text = part.replace(/^\n+|\n+$/g, '');
-    return text ? <Text key={index} selectable style={s.text}>{text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|^#{1,6} [^\n]+)/m).map((piece, at) => /^`.+`$/.test(piece) ? <Text key={at} style={s.inlineCode}>{piece.slice(1, -1)}</Text>
-      : /^\*\*.+\*\*$/.test(piece) ? <Text key={at} style={s.strong}>{piece.slice(2, -2)}</Text> : /^#{1,6} /.test(piece) ? <Text key={at} style={s.strong}>{piece.replace(/^#+ /, '')}</Text> : piece)}</Text> : null;
+    return withTables(part).map((piece, at) => {
+      if (typeof piece !== 'string') return <Grid key={`${index} ${at}`} table={piece} />;
+      const text = piece.replace(/^\n+|\n+$/g, '');
+      return text ? <Text key={`${index} ${at}`} selectable style={s.text}>{styled(text, s)}</Text> : null;
+    });
   })}</View>;
+}
+const styled = (text: string, s: Styles) => text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|^#{1,6} [^\n]+)/m).map((piece, at) => /^`.+`$/.test(piece) ? <Text key={at} style={s.inlineCode}>{piece.slice(1, -1)}</Text>
+  : /^\*\*.+\*\*$/.test(piece) ? <Text key={at} style={s.strong}>{piece.slice(2, -2)}</Text> : /^#{1,6} /.test(piece) ? <Text key={at} style={s.strong}>{piece.replace(/^#+ /, '')}</Text> : piece);
+
+// Android lays out no tables, so the widths are worked out from the letters: as wide as the text where that fits, narrower
+// where it does not, but never so far that sentences become a tower of words. Then the table scrolls sideways.
+export function columns({ lines, words }: Pick<Table, 'lines' | 'words'>, room: number, letter: number) {
+  const wide = (letters: number) => Math.ceil(Math.max(3, letters) * letter) + 26, sum = (all: number[]) => all.reduce((total, one) => total + one, 0);
+  const full = lines.map(line => wide(Math.min(line, 40))), least = lines.map((line, at) => wide(Math.max(Math.min(line, 14), Math.min(words[at], 30))));
+  const share = Math.max(0, Math.min(1, (room - sum(least)) / Math.max(1, sum(full) - sum(least))));
+  return least.map((width, at) => Math.floor(width + (full[at] - width) * share));
+}
+function Grid({ table }: { table: Table }) {
+  const { s } = useTheme(), { width, fontScale } = useWindowDimensions();
+  const widths = columns(table, Math.min(width, 760) - 38, 8.4 * (fontScale || 1));
+  // Spare room is shared the same way in every row, so the columns stay straight.
+  const row = (cells: string[], style: object, text: object) => cells.map((cell, at) => <View key={at} style={[s.cell, { flexBasis: widths[at], flexGrow: widths[at] }, style]}>
+    <Text selectable style={[s.cellText, { textAlign: table.align[at] }, text]}>{styled(cell, s)}</Text></View>);
+  return <ScrollView horizontal style={s.table} contentContainerStyle={{ minWidth: '100%' }}><View style={{ flexGrow: 1, minWidth: widths.reduce((sum, one) => sum + one, 0) }}>
+    <View style={[s.tableRow, s.tableHead]}>{row(table.head, { justifyContent: 'flex-end' }, s.strong)}</View>
+    {table.rows.map((cells, index) => <View key={index} style={[s.tableRow, s.tableLine]}>{row(cells, {}, {})}</View>)}</View></ScrollView>;
 }

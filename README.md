@@ -6,6 +6,7 @@ Leave the desk while your coding assistant works. When Claude Code or Codex need
 
 - **Home** shows what your assistants are waiting for, with buttons to answer, and everything that is shared now.
 - **AI workspaces** let you start or continue Claude Code and Codex conversations, approve or decline, answer questions, and stop a response. Buttons under the message box change what the assistant may do without asking, its model, and how deeply it thinks.
+- **Dictation**: in an AI conversation, press the microphone and speak. Your own computer turns it into text, which waits in the message box until you send it. No speech service is used. The first time, the app offers the one-time download of about 160 MB that the computer needs for it.
 - **Terminals** can be watched, messaged, or typed into live, one key at a time.
 - **App windows** can be tapped, scrolled, dragged and zoomed.
 - **Computers** connects a computer with a code, names it, and shows whether it is online or when it last was.
@@ -56,6 +57,7 @@ Tap a text field in the window before typing, and choose whether Enter follows. 
 - The session is kept in Android's secure storage. The phone needs no pairing of its own: anything shared from a computer on the account appears by itself.
 - A dead connection is noticed within 30 seconds, for example after switching from Wi-Fi to mobile data. Coming back to the app reconnects at once.
 - A message that fails, or may not have arrived, returns to the message box. It is never sent again by itself.
+- A recording ends when you leave the app, since Android then closes its connection. The screen stays on while you speak, for up to five minutes.
 - App windows update about once a second.
 
 ## Dependencies

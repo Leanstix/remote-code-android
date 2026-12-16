@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Conversations, Transcript } from './Conversation';
+import { Dictate } from './Dictate';
 import { kindOf } from './Home';
 import { Icon } from './icons';
 import { LiveKeys } from './LiveKeys';
@@ -8,6 +9,7 @@ import { Settings } from './Settings';
 import { Shortcuts } from './Shortcuts';
 import { useTheme } from './theme';
 import { Button, Choice, Cursor, Feedback, Field, Sheet } from './ui';
+import { useDictation } from './useDictation';
 import { keyOf, type SharedSource, type useRelay } from './useRelay';
 import { conversationName } from './Waiting';
 import { Controls, WindowView } from './WindowView';
@@ -57,13 +59,19 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   const thenEnter = isWindow && <Pressable style={[s.state, { minHeight: 46 }]} accessibilityRole="checkbox" accessibilityLabel="Press Enter after typing" accessibilityState={{ checked: enter }} onPress={() => setEnter(value => !value)}>
     <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', borderColor: enter ? c.brand : c.field, backgroundColor: enter ? c.brand : c.bg }}>{enter && <Icon name="check" size={16} color={c.onBrand} />}</View>
     <Text style={s.hint}>then Enter</Text></Pressable>;
-  const composer = <>{sideways && thenEnter}<View style={s.composer}>
+  const dictation = useDictation(relay, text => setDraft(current => `${current.trimEnd()}${current.trim() ? ' ' : ''}${text}`.slice(0, 8000)));
+  const speaking = dictation.state === 'starting' || dictation.state === 'recording';
+  const composer = <>{!!dictation.problem && <View style={s.row}><Text style={[s.error, s.grow]} accessibilityLiveRegion="assertive">{dictation.problem}</Text>
+    <Button kind="plain" iconOnly icon="close" label="Dismiss" name="Dismiss" onPress={dictation.dismiss} /></View>}
+    {sideways && thenEnter}<View style={s.composer}>
     <Field multiline style={s.message} value={draft} onChangeText={setDraft} editable={interactive} maxLength={8000} disableFullscreenUI
       autoCapitalize={isChat ? 'sentences' : 'none'} autoCorrect={isChat} spellCheck={isChat} accessibilityLabel={isChat ? 'Message to AI session' : isWindow ? 'Text for application' : 'Message to terminal'}
       placeholder={isChat ? selected.status === 'working' ? 'Add something while it works' : 'Send a follow-up' : isWindow ? 'Type in the window' : 'Type a command or reply'} />
     {!sideways && thenEnter}
-    <Button kind="main" iconOnly icon="send" label="Send" name="Send" disabled={!interactive || relay.pending || !draft.trim()}
-      onPress={() => { if (relay.input(draft, isWindow ? enter : true)) setDraft(''); }} /></View></>;
+    {isChat && selected.interactive && <Dictate relay={relay} source={selected} dictation={dictation} />}
+    {/* Finish takes the place of Send while someone speaks, so the message box keeps its width. */}
+    {!speaking && <Button kind="main" iconOnly icon="send" label="Send" name="Send" disabled={!interactive || relay.pending || !draft.trim()}
+      onPress={() => { if (relay.input(draft, isWindow ? enter : true)) setDraft(''); }} />}</View></>;
   const watchOnly = ready && !interactive && <View style={[s.empty, { gap: 12 }]}><View style={{ flexDirection: 'row', gap: 12 }}><Icon name="eye" />
     <Text style={[s.hint, s.grow]}>You can watch this but not type in it. To type, share it again from {selected.deviceName} and allow control.</Text></View>
     <Button label="How to share it" onPress={onShare} /></View>;

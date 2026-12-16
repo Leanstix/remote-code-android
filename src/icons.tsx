@@ -9,6 +9,7 @@ const paths = {
   keys: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8', stop: 'M7 7h10v10H7z', chat: 'M4 5h16v11H9l-5 4z', minus: 'M5 12h14',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20c1-4 4-5.5 8-5.5s7 1.5 8 5.5', terminal: 'M4 6l5 5-5 5M12 17h8', window: 'M3 5h18v14H3zM3 9h18',
   refresh: 'M20 5v5h-5M4 19v-5h5M19 10a7.5 7.5 0 00-13-3M5 14a7.5 7.5 0 0013 3', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  mic: 'M12 4a3 3 0 00-3 3v5a3 3 0 006 0V7a3 3 0 00-3-3zM6 11.5a6 6 0 0012 0M12 17.5V21',
   menu: 'M4 7h16M4 12h16M4 17h16', out: 'M7 17L17 7M9 7h8v8',
   shield: 'M12 3l7 2.5V11c0 5-3 8-7 10-4-2-7-5-7-10V5.5z', chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', depth: 'M5 19v-4M12 19V10M19 19V5',
 };

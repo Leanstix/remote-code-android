@@ -29,8 +29,9 @@ test('MOBILE-DEADLINK a network change clears stale pixels, reconnects and resub
   const f = await start(t);
   await f.select();
   await act(async () => { assert.equal(f.state.pressKey('Enter'), true); });
-  await tick(t, 15_000);
-  assert.ok(f.state.frame);
+  // A weak network may be silent for a while, and only a dead one for this long.
+  for (let count = 0; count < 3; count++) await tick(t, 15_000);
+  assert.equal(f.state.link, 'connected'); assert.ok(f.state.frame);
   await tick(t, 15_000);
   assert.equal(f.state.link, 'reconnecting');
   assert.equal(f.state.frame, null); assert.equal(f.state.ready, false); assert.equal(f.state.pending, false);
@@ -46,7 +47,8 @@ test('MOBILE-DEADLINK a network change clears stale pixels, reconnects and resub
 test('MOBILE-DEADLINK messages and close events from the abandoned connection are ignored', async t => {
   const f = await start(t);
   f.socket.close = () => {}; // A dead link: the close event only arrives later.
-  await tick(t, 30_000); await tick(t, 3000);
+  for (let count = 0; count < 4; count++) await tick(t, 15_000);
+  await tick(t, 3000);
   const second = Socket.all[1];
   await act(async () => { second.open(); second.message({ type: 'ready', protocolVersion: 1 }); second.message({ type: 'sources', sources: [windowSource] }); });
   await act(async () => { f.socket.message({ type: 'sources', sources: [] }); f.socket.remoteClose(1006); });
@@ -61,7 +63,9 @@ test('MOBILE-HANDSHAKE an unresponsive relay is retried and a rejected session i
   await act(async () => { f.socket.remoteClose(1011); });
   await tick(t, 3000);
   await act(async () => { Socket.all[1].open(); });
-  await tick(t, 20_000);
+  await tick(t, 44_000);
+  assert.equal(Socket.all.length, 2);
+  await tick(t, 1000);
   assert.equal(f.state.link, 'reconnecting');
   await tick(t, 3000);
   assert.equal(Socket.all.length, 3);

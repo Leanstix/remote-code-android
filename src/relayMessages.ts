@@ -1,4 +1,5 @@
 import type {SharedSource,WindowFrame,AISession,Device,Entry} from './useRelay';
+import type { Step } from './changes';
 export type RelayMessage =
  | {type:'ready';protocolVersion:1;heartbeat?:boolean;inputInterval?:number;features?:string[]}
  | {type:'pong'}
@@ -8,8 +9,9 @@ export type RelayMessage =
  | {type:'subscribed';deviceId:string;sourceId:string}
  | ({type:'frame'} & WindowFrame)
  | {type:'screen';sourceId:string;text:string;sessions?:AISession[];messages?:Entry[]}
+ | {type:'screen.changes';sourceId:string;steps:Step[]}
  | {type:'source.closed'}
- | {type:'result';requestId:string;ok:boolean;error?:string;text?:string;openedSourceId?:string};
+ | {type:'result';requestId:string;ok:boolean;error?:string;text?:string;retry?:boolean;openedSourceId?:string};
 const text=(value:unknown,max:number,min=1):value is string=>typeof value==='string'&&value.length>=min&&value.length<=max;
 const integer=(value:unknown,min:number,max:number):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=min&&value<=max;
 const object=(value:unknown)=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;
@@ -24,7 +26,7 @@ function device(value:unknown){const d=object(value);return !!d&&text(d.id,100)&
 const status=(value:unknown)=>value==='working'||value==='ready';
 function session(value:unknown){const s=object(value);return !!s&&(s.provider==='codex'||s.provider==='claude')&&text(s.id,100)&&text(s.name,160)&&optional(s.status,status)&&optional(s.openIn,value=>text(value,40));}
 function setting(value:unknown){const s=object(value);return !!s&&(s.id==='permissions'||s.id==='model'||s.id==='effort')&&optional(s.value,value=>text(value,100))&&list(s.options,40,value=>{const o=object(value);return !!o&&text(o.value,100)&&text(o.label,100)&&optional(o.about,about=>text(about,300,0));});}
-function source(value:unknown){const s=object(value);return !!s&&text(s.id,100)&&text(s.deviceId,100)&&text(s.name,160)&&text(s.deviceName,80)&&(s.kind==='window'||s.kind==='terminal'||s.kind==='chat')&&typeof s.interactive==='boolean'&&(s.keepUnlocked===undefined||typeof s.keepUnlocked==='boolean')&&(s.aiWorkspace===undefined||typeof s.aiWorkspace==='boolean')&&(s.workspaceId===undefined||text(s.workspaceId,100))&&(s.sessionId===undefined||text(s.sessionId,100))&&(s.provider===undefined||s.provider==='codex'||s.provider==='claude')&&optional(s.status,status)&&optional(s.openIn,value=>text(value,40))&&optional(s.waiting,value=>list(value,5,waiting))&&optional(s.settings,value=>list(value,3,setting))&&optional(s.dictation,value=>integer(value,0,100));}
+function source(value:unknown){const s=object(value);return !!s&&text(s.id,100)&&text(s.deviceId,100)&&text(s.name,160)&&text(s.deviceName,80)&&(s.kind==='window'||s.kind==='terminal'||s.kind==='chat')&&typeof s.interactive==='boolean'&&(s.keepUnlocked===undefined||typeof s.keepUnlocked==='boolean')&&(s.aiWorkspace===undefined||typeof s.aiWorkspace==='boolean')&&(s.workspaceId===undefined||text(s.workspaceId,100))&&(s.sessionId===undefined||text(s.sessionId,100))&&(s.provider===undefined||s.provider==='codex'||s.provider==='claude')&&optional(s.status,status)&&optional(s.openIn,value=>text(value,40))&&optional(s.waiting,value=>list(value,5,waiting))&&optional(s.settings,value=>list(value,3,setting))&&optional(s.dictation,value=>integer(value,0,100))&&optional(s.away,value=>typeof value==='boolean');}
 export function readRelayMessage(raw:string):RelayMessage {
  if(typeof raw!=='string')throw new Error('Relay messages must be text');
  const value:unknown=JSON.parse(raw),m=object(value);
@@ -40,7 +42,8 @@ export function readRelayMessage(raw:string):RelayMessage {
   case 'source.closed':valid=true;break;
   case 'frame':valid=text(m.sourceId,100)&&integer(m.frameId,0,Number.MAX_SAFE_INTEGER)&&integer(m.width,1,4096)&&integer(m.height,1,4096)&&picture(m.jpeg);break;
   case 'screen':valid=text(m.sourceId,100)&&text(m.text,65_536,0)&&(m.sessions===undefined||(Array.isArray(m.sessions)&&m.sessions.length<=256&&m.sessions.every(session)))&&optional(m.messages,value=>list(value,400,entry));break;
-  case 'result':valid=text(m.requestId,100)&&typeof m.ok==='boolean'&&(m.error===undefined||text(m.error,200,0))&&optional(m.text,value=>text(value,8_000,0))&&(m.openedSourceId===undefined||text(m.openedSourceId,100));break;
+  case 'screen.changes':valid=text(m.sourceId,100)&&list(m.steps,20_000,step=>typeof step==='string'||(Array.isArray(step)&&step.length===2&&step.every(value=>integer(value,0,1_100_000))));break;
+  case 'result':valid=text(m.requestId,100)&&typeof m.ok==='boolean'&&(m.error===undefined||text(m.error,200,0))&&optional(m.text,value=>text(value,8_000,0))&&optional(m.retry,value=>typeof value==='boolean')&&(m.openedSourceId===undefined||text(m.openedSourceId,100));break;
  }
  if(!valid)throw new Error('Invalid or unsupported relay message');
  return value as RelayMessage;

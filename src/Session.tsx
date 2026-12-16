@@ -42,14 +42,14 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   }, [relay.undelivered]);
   const follow = () => { if (following.current) output.current?.scrollToEnd({ animated: false }); };
 
-  const state = relay.link !== 'connected' ? 'Reconnecting' : !ready ? 'Opening' : !interactive || elsewhere ? 'Watch only' : 'Live';
+  const state = relay.link !== 'connected' ? 'Reconnecting' : selected.away ? 'Reconnecting' : !ready ? 'Opening' : !interactive || elsewhere ? 'Watch only' : 'Live';
   const feedback = <Feedback text={relay.notice} failed={relay.failed} pending={relay.pending} />;
   const waiting = relay.sources.filter(source => source !== selected && workspace && source.workspaceId === workspace.id && source.waiting?.length).length;
   const bar = <View style={[s.bar, isWindow && sideways && { minHeight: 48, paddingRight: 0, paddingLeft: 0, borderBottomWidth: 0 }]}>
     <Button kind="plain" iconOnly icon="back" label="Back" name="Back to shared list" onPress={relay.clear} />
     <View style={s.grow}><Text style={s.name} numberOfLines={1} accessibilityRole="header">{isChat ? conversationName(selected) : selected.name}</Text>
-      <Text style={s.hint} numberOfLines={1}>{kindOf(selected).label} on {selected.deviceName}</Text></View>
-    {!selected.aiWorkspace && <View style={s.state} accessible accessibilityLiveRegion="polite" accessibilityLabel={state}><Cursor on={ready} />{state !== 'Live' || !(isChat || (isWindow && sideways)) ? <Text style={s.stateText}>{state}</Text> : null}</View>}
+      <Text style={s.hint} numberOfLines={1}>{selected.away ? `${selected.deviceName} is reconnecting` : `${kindOf(selected).label} on ${selected.deviceName}`}</Text></View>
+    {!selected.aiWorkspace && <View style={s.state} accessible accessibilityLiveRegion="polite" accessibilityLabel={state}><Cursor on={ready && !selected.away} />{state !== 'Live' || !(isChat || (isWindow && sideways)) ? <Text style={s.stateText}>{state}</Text> : null}</View>}
     {isChat && selected.status === 'working' && interactive && !elsewhere && <Button iconOnly icon="stop" label="Stop" name="Stop" disabled={relay.pending} onPress={() => relay.command('/stop')} />}
     {workspace && !selected.aiWorkspace && <View><Button iconOnly icon="chat" label="Conversations" name="Conversations" onPress={() => setList(true)} />
       {waiting > 0 && <View style={[s.badge, { left: 32 }]} pointerEvents="none"><Text style={s.badgeText}>{waiting}</Text></View>}</View>}
@@ -64,13 +64,13 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   const composer = <>{!!dictation.problem && <View style={s.row}><Text style={[s.error, s.grow]} accessibilityLiveRegion="assertive">{dictation.problem}</Text>
     <Button kind="plain" iconOnly icon="close" label="Dismiss" name="Dismiss" onPress={dictation.dismiss} /></View>}
     {sideways && thenEnter}<View style={s.composer}>
-    <Field multiline style={s.message} value={draft} onChangeText={setDraft} editable={interactive} maxLength={8000} disableFullscreenUI
+    <Field multiline style={s.message} value={draft} onChangeText={setDraft} editable={selected.interactive} maxLength={8000} disableFullscreenUI
       autoCapitalize={isChat ? 'sentences' : 'none'} autoCorrect={isChat} spellCheck={isChat} accessibilityLabel={isChat ? 'Message to AI session' : isWindow ? 'Text for application' : 'Message to terminal'}
       placeholder={isChat ? selected.status === 'working' ? 'Add something while it works' : 'Send a follow-up' : isWindow ? 'Type in the window' : 'Type a command or reply'} />
     {!sideways && thenEnter}
     {isChat && selected.interactive && <Dictate relay={relay} source={selected} dictation={dictation} />}
     {/* Finish takes the place of Send while someone speaks, so the message box keeps its width. */}
-    {!speaking && <Button kind="main" iconOnly icon="send" label="Send" name="Send" disabled={!interactive || relay.pending || !draft.trim()}
+    {!speaking && <Button kind="main" iconOnly icon="send" label="Send" name="Send" disabled={!interactive || selected.away || relay.pending || !draft.trim()}
       onPress={() => { if (relay.input(draft, isWindow ? enter : true)) setDraft(''); }} />}</View></>;
   const watchOnly = ready && !interactive && <View style={[s.empty, { gap: 12 }]}><View style={{ flexDirection: 'row', gap: 12 }}><Icon name="eye" />
     <Text style={[s.hint, s.grow]}>You can watch this but not type in it. To type, share it again from {selected.deviceName} and allow control.</Text></View>

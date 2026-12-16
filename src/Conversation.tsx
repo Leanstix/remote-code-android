@@ -52,7 +52,7 @@ export function Transcript({ relay, source, composer }: { relay: Relay; source: 
     <ScrollView ref={log} contentContainerStyle={s.log} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" onLayout={follow} onContentSizeChange={follow}
       onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 60; }}>
       {relay.messages ? relay.messages.map((entry, index) => <Line key={index} entry={entry} />) : relay.text ? <Text selectable style={s.text}>{relay.text}</Text> : null}
-      {!relay.ready && <Text style={s.hint}>Opening the conversation…</Text>}
+      {!relay.ready && !relay.messages && !relay.text && <Text style={s.hint}>Opening the conversation…</Text>}
       {empty && <Text style={s.hint}>Say what you want done. The assistant works on {source.deviceName} and answers here.</Text>}
       {working && <View style={s.entryStep}><Cursor /><Text style={s.hint}>Working</Text></View>}
     </ScrollView>

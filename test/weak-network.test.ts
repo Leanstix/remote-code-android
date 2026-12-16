@@ -6,6 +6,7 @@ import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { changes, mark } from '../src/changes';
 import { Session } from '../src/Session';
+import { useFollowing } from '../src/useFollowing';
 import { useRelay } from '../src/useRelay';
 import { Socket } from './support/relay';
 
@@ -61,4 +62,12 @@ test('MOBILE-WEAK a computer that lost its connection is said to be coming back,
   await f.tell({ type: 'sources', sources: [{ ...chat, away: true }] });
   assert.match(f.screen(), /Laptop is reconnecting/); assert.match(f.screen(), /loaded again/); assert.equal(f.send().disabled, true); assert.equal(f.box().editable, true);
   await f.tell({ type: 'sources', sources: [chat] }); assert.doesNotMatch(f.screen(), /is reconnecting/); assert.equal(f.send().disabled, false); assert.equal(f.box().value, 'Go on');
+});
+
+test('MOBILE-WEAK the newest stays in view while the rest of a long conversation arrives, until the reader moves up', async t => {
+  let at!: ReturnType<typeof useFollowing>, view!: ReactTestRenderer; function Harness() { at = useFollowing(60); return null; }
+  await act(async () => { view = create(React.createElement(Harness)); }); t.after(() => act(async () => { view.unmount(); }));
+  at.moved(0, 700, 700); assert.equal(at.end, true); at.moved(0, 3000, 700); assert.equal(at.end, true, 'more appeared above'); at.moved(2300, 3000, 700); at.moved(100, 2900, 700); assert.equal(at.end, true, 'it was shorter for a moment');
+  at.moved(2200, 2900, 700); at.moved(1500, 2900, 700); assert.equal(at.end, false, 'the reader moved up'); at.moved(1500, 3000, 700); at.moved(1600, 3000, 700); assert.equal(at.end, false, 'and stays there');
+  at.moved(2290, 3000, 700); assert.equal(at.end, true, 'until they are back'); at.moved(0, 3000, 700); at.start(); assert.equal(at.end, true, 'another conversation starts at its end');
 });

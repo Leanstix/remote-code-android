@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { withTables, type Table } from './table';
 import { useTheme, type Styles } from './theme';
 import { Button, Cursor } from './ui';
+import { useFollowing } from './useFollowing';
 import { keyOf, type Entry, type SharedSource, type useRelay } from './useRelay';
 import { conversationName, WaitingCard, whereabouts } from './Waiting';
 
@@ -42,15 +43,15 @@ export function Conversations({ relay, workspace, onPick }: { relay: Relay; work
 export function Transcript({ relay, source, composer }: { relay: Relay; source: SharedSource; composer: ReactNode }) {
   const { s } = useTheme();
   const room = useWindowDimensions().height;
-  const log = useRef<ComponentRef<typeof ScrollView>>(null), following = useRef(true);
-  useEffect(() => { following.current = true; }, [source.id, source.deviceId]);
+  const log = useRef<ComponentRef<typeof ScrollView>>(null), following = useFollowing(60);
+  useEffect(() => { following.start(); }, [source.id, source.deviceId]);
   // The newest message is at the bottom; stop following only while the reader has scrolled up.
-  const follow = () => { if (following.current) log.current?.scrollToEnd({ animated: false }); };
+  const follow = () => { if (following.end) log.current?.scrollToEnd({ animated: false }); };
   const working = source.status === 'working' && !source.waiting?.length;
   const empty = relay.ready && (relay.messages ? relay.messages.length === 0 : !relay.text);
   return <View style={s.screen}>
     <ScrollView ref={log} contentContainerStyle={s.log} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" onLayout={follow} onContentSizeChange={follow}
-      onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 60; }}>
+      onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.moved(contentOffset.y, contentSize.height, layoutMeasurement.height); }}>
       {relay.messages ? relay.messages.map((entry, index) => <Line key={index} entry={entry} />) : relay.text ? <Text selectable style={s.text}>{relay.text}</Text> : null}
       {!relay.ready && !relay.messages && !relay.text && <Text style={s.hint}>Opening the conversation…</Text>}
       {empty && <Text style={s.hint}>Say what you want done. The assistant works on {source.deviceName} and answers here.</Text>}

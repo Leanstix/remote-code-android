@@ -10,6 +10,7 @@ import { Shortcuts } from './Shortcuts';
 import { useTheme } from './theme';
 import { Button, Choice, Cursor, Feedback, Field, Sheet } from './ui';
 import { useDictation } from './useDictation';
+import { useFollowing } from './useFollowing';
 import { keyOf, type SharedSource, type useRelay } from './useRelay';
 import { conversationName } from './Waiting';
 import { Controls, WindowView } from './WindowView';
@@ -32,7 +33,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
   const [live, setLive] = useState(false);
   const [list, setList] = useState(false);
   const output = useRef<ComponentRef<typeof ScrollView>>(null);
-  const following = useRef(true);
+  const following = useFollowing(40);
   const returned = useRef(relay.undelivered);
   useEffect(() => { kept.drafts[keyOf(selected)] = draft; kept.keys[selected.kind] = keys; }, [draft, keys]);
   useEffect(() => {
@@ -40,7 +41,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
     returned.current = relay.undelivered; const { text } = relay.undelivered;
     setLive(false); setDraft(current => current || text);
   }, [relay.undelivered]);
-  const follow = () => { if (following.current) output.current?.scrollToEnd({ animated: false }); };
+  const follow = () => { if (following.end) output.current?.scrollToEnd({ animated: false }); };
 
   const state = relay.link !== 'connected' ? 'Reconnecting' : selected.away ? 'Reconnecting' : !ready ? 'Opening' : !interactive || elsewhere ? 'Watch only' : 'Live';
   const feedback = <Feedback text={relay.notice} failed={relay.failed} pending={relay.pending} />;
@@ -96,7 +97,7 @@ export function Session({ relay, selected, kept, onShare }: Props) {
     <WindowView frame={relay.frame} interactive={interactive} sideways={sideways} head={sideways && bar} extra={keysButton} onPointer={relay.pointer} onScroll={relay.scroll} onDrag={relay.drag}>{feedback}{typing}</WindowView></View>;
   return <View style={s.screen}>{bar}
     <ScrollView ref={output} style={s.stage} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" onLayout={follow} onContentSizeChange={follow}
-      onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 40; }}>
+      onScroll={({ nativeEvent: { contentSize, contentOffset, layoutMeasurement } }) => { following.moved(contentOffset.y, contentSize.height, layoutMeasurement.height); }}>
       <ScrollView horizontal><Text style={s.terminal} selectable>{relay.text || (ready ? 'Nothing on this terminal yet.' : 'Waiting for the terminal…')}</Text></ScrollView></ScrollView>
     <Controls>{feedback}{typing}</Controls></View>;
 }

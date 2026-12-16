@@ -41,7 +41,8 @@ test('MOBILE-WEAK after a lost connection everything stays readable and only wha
   await f.raw(first); await act(async () => { f.box().onChangeText('Now the footer'); }); await f.drop();
   assert.match(f.screen(), /loaded again/); assert.match(f.screen(), /Reconnecting/); assert.doesNotMatch(f.screen(), /Opening the conversation/);
   assert.equal(f.box().editable, true); assert.equal(f.box().value, 'Now the footer'); assert.equal(f.send().disabled, true, 'nothing is sent into the void');
-  await f.again(); await f.connect();
+  await f.again(); await f.connect(); const asked = f.socket().sent.length;
+  await f.tell({ type: 'sources', sources: [{ ...chat, status: 'working' }] }); assert.equal(f.socket().sent.length, asked, 'the list changes while the answer is on its way, and one answer is enough');
   assert.deepEqual(f.socket().sent.at(-1), { type: 'subscribe', deviceId: 'device', sourceId: 'chat', changes: true, holds: mark(first) });
   await f.tell({ type: 'subscribed', deviceId: 'device', sourceId: 'chat', kept: true }); await f.change(first, second);
   assert.match(f.screen(), /Written while you were gone/); assert.equal(f.box().value, 'Now the footer'); assert.equal(f.send().disabled, false);

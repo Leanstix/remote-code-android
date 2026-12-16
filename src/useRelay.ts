@@ -66,6 +66,8 @@ export function useRelay(server: string, token: string) {
   const socket = useRef<WebSocket | null>(null);
   const selection = useRef<SharedSource | null>(null);
   const subscribed = useRef(false);
+  // Asked for once on every connection. A second answer would hold changes to a screen that has moved on since.
+  const asked = useRef(false);
   // The last screen of the open conversation as the relay wrote it. After a lost connection only what is new since then is sent.
   const screen = useRef<{ of: string; text: string } | null>(null);
   const inFlight = useRef<string | null>(null);
@@ -77,10 +79,13 @@ export function useRelay(server: string, token: string) {
   // The relay disconnects peers that send too often, so fast typing is joined instead.
   const pace = useRef<{ interval: number; last: number; timer?: ReturnType<typeof setTimeout> }>({ interval: 200, last: 0 });
   function returnText() { if (inFlightText.current !== null) setUndelivered({ text: inFlightText.current }); }
-  const subscribe = (source: SharedSource) => socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id, changes: true,
-    ...(screen.current?.of === keyOf(source) ? { holds: mark(screen.current.text) } : {}) }));
+  const subscribe = (source: SharedSource) => {
+    asked.current = true;
+    socket.current?.send(JSON.stringify({ type: 'subscribe', deviceId: source.deviceId, sourceId: source.id, changes: true,
+      ...(screen.current?.of === keyOf(source) ? { holds: mark(screen.current.text) } : {}) }));
+  };
   function resetDelivery(keep = false) {
-    subscribed.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
+    subscribed.current = asked.current = false; inFlight.current = null; inFlightText.current = null; queue.current = [];
     clearTimeout(pace.current.timer); pace.current.timer = undefined;
     queued.current = null;
     setReady(false); setPending(false); if (!keep) { screen.current = null; setMessages(null); }
@@ -155,7 +160,7 @@ export function useRelay(server: string, token: string) {
             if (updated.kind !== current?.kind) { resetDelivery(); setText(''); setFrame(null); }
             selection.current = updated;
             setSelected(updated);
-            if (!subscribed.current) subscribe(updated);
+            if (!asked.current) subscribe(updated);
           } else if (current) { resetDelivery(); setSelected(null); selection.current = null; setText(''); setFrame(null); }
         }
         if (message.type === 'subscribed' && message.deviceId === selection.current?.deviceId

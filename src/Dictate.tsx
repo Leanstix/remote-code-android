@@ -15,9 +15,10 @@ export function Dictate({ relay, source, dictation: { state, seconds, start, fin
   // The microphone is never left on without its buttons on screen.
   useEffect(() => cancel, []);
   if (source.dictation === undefined) return null;
+  const writing = relay.ready && !source.away ? 'Writing' : 'Waiting for signal';
   return <>
     {state === 'off' ? <Button kind="plain" iconOnly icon="mic" label="Dictate" name="Dictate" hint="Speak your message" disabled={!relay.ready} onPress={() => source.dictation === 100 ? start() : setSetup(true)} />
-      : state === 'writing' ? <View style={[s.state, { minHeight: 46 }]} accessible accessibilityLiveRegion="polite" accessibilityLabel="Writing"><Cursor /><Text style={s.hint}>Writing</Text></View>
+      : state === 'writing' ? <View style={[s.state, { minHeight: 46 }]} accessible accessibilityLiveRegion="polite" accessibilityLabel={writing}><Cursor /><Text style={s.hint}>{writing}</Text></View>
       : <><View style={[s.state, { minHeight: 46 }]} accessible accessibilityRole="timer" accessibilityLabel={`Recording, ${time(seconds)}`}><Cursor /><Text style={[s.hint, { fontVariant: ['tabular-nums'] }]}>{time(seconds)}</Text></View>
         <Button kind="plain" iconOnly icon="close" label="Cancel" name="Cancel dictation" onPress={cancel} />
         <Button kind="main" iconOnly icon="check" label="Finish" name="Finish dictation" disabled={state === 'starting'} onPress={finish} /></>}

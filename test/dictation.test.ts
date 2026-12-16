@@ -56,16 +56,39 @@ test('DICTATION goes on when the question about the microphone interrupted the c
   await f.press('Finish dictation'); await f.answer({ text: 'Hello' }); assert.equal(f.box().value, 'Hello');
 });
 
-test('DICTATION gives up on a connection that does not come back after the question', async t => {
+test('DICTATION does not start by itself long after the question', async t => {
   const f = await open(t); let answer = (_: { granted: boolean }) => {}; t.after(() => changeAppState('active'));
   microphone.ask = () => new Promise(resolve => { answer = resolve; });
-  await f.press('Dictate'); await act(async () => { changeAppState('background'); }); await act(async () => { answer({ granted: true }); }); await act(async () => { t.mock.timers.tick(20_000); }); assert.equal(microphone.streams.length, 0); assert.match(f.screen(), /connection was lost/);
+  await f.press('Dictate'); await act(async () => { changeAppState('background'); }); await act(async () => { answer({ granted: true }); });
+  const later = Date.now() + 60_000; t.mock.method(Date, 'now', () => later); await act(async () => { changeAppState('active'); });
+  assert.equal(microphone.streams.length, 0); assert.match(f.screen(), /Tap Dictate to speak/);
 });
 
-test('DICTATION ends with its reason when the connection is lost, and lets go of the microphone', async t => {
-  const f = await open(t); await f.press('Dictate'); await f.say(3);
-  await act(async () => { f.socket().remoteClose(1006); }); assert.equal(microphone.streams[0].on, false); assert.equal(microphone.awake, false); assert.match(f.screen(), /The connection was lost/); assert.doesNotMatch(f.screen(), /answer arrived/);
-  await act(async () => { t.mock.timers.tick(3000); }); await f.connect(); await f.subscribed(); await f.press('Dismiss'); await f.press('Dictate'); assert.equal(microphone.streams.length, 2);
+test('DICTATION goes on while the connection is gone, and nothing that was said is missing or counted twice', async t => {
+  const f = await open(t); await f.press('Dictate'); await f.say(3); const first = f.pieces()[0]; assert.equal(first.part, 0);
+  await act(async () => { f.socket().remoteClose(1006); });
+  assert.equal(microphone.streams[0].on, true, 'it keeps listening'); assert.ok(f.offered('Finish dictation')); assert.doesNotMatch(f.screen(), /arrived|connection was lost/);
+  await f.say(3); await f.press('Finish dictation'); assert.equal(microphone.streams[0].on, false); assert.match(f.screen(), /Waiting for signal/);
+  await act(async () => { t.mock.timers.tick(3000); }); await f.connect(); await f.subscribed(); assert.match(f.screen(), /Writing/);
+  const { requestId: _, ...again } = f.pieces()[0], { requestId: __, ...before } = first; assert.deepEqual(again, before, 'a piece whose fate is unknown is sent again');
+  // The computer is the one that is away now.
+  await f.answer({ ok: false, error: 'Laptop has a weak connection', retry: true }); assert.equal(f.pieces().length, 1);
+  await act(async () => { t.mock.timers.tick(2000); }); assert.equal(f.pieces().length, 2); assert.equal(f.pieces()[1].part, 0);
+  await f.answer(); assert.equal(f.pieces()[2].part, 1); assert.equal(f.pieces()[2].last, true); await f.answer({ text: 'All six seconds' });
+  assert.equal(f.box().value, 'All six seconds'); assert.ok(!f.socket().sent.some(message => message.type === 'input'));
+});
+
+test('DICTATION leaving the app ends the recording, and its text is there on return', async t => {
+  const f = await open(t); t.after(() => changeAppState('active')); await f.press('Dictate'); await f.say(1);
+  await act(async () => { changeAppState('background'); }); assert.equal(microphone.streams[0].on, false); assert.equal(microphone.awake, false);
+  await act(async () => { changeAppState('active'); }); await f.connect(); await f.subscribed();
+  assert.equal(f.pieces().length, 1); assert.equal(f.pieces()[0].last, true); await f.answer({ text: 'One second' }); assert.equal(f.box().value, 'One second');
+});
+
+test('DICTATION gives up on a connection that stays gone', async t => {
+  const f = await open(t); await f.press('Dictate'); await f.say(1); await act(async () => { f.socket().remoteClose(1006); }); await f.press('Finish dictation');
+  const later = Date.now() + 301_000; t.mock.method(Date, 'now', () => later); await act(async () => { t.mock.timers.tick(300_000); });
+  assert.match(f.screen(), /The connection was gone for too long/); assert.ok(!f.offered('Finish dictation'));
 });
 
 test('DICTATION says why it failed: refused, busy, unheard, or stopped on the computer', async t => {

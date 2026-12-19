@@ -501,7 +501,7 @@ test('SCREEN-CONNECT a first computer is connected and named on the phone', asyn
 test('SCREEN-SHARE explains each kind, and whether it can be controlled', async t => {
   const f = await start(t, { saved }); await f.connect();
   const pick = (name: string) => f.press(new RegExp('^' + name));
-  await f.press('Share'); assert.match(f.screen(), /Remote Code: Share AI Workspace/);
+  await f.press('Share'); assert.match(f.screen(), /Remote Code: Share All AI Workspaces/);
   await pick('Terminal'); assert.match(f.screen(), /--pane %0 --interactive/); await f.press('Watch only'); assert.match(f.screen(), /--pane %0(?! --interactive)/);
   await pick('App window'); assert.match(f.screen(), /portal:window/); await f.press('Close'); assert.doesNotMatch(f.screen(), /portal:window/);
 });
@@ -524,4 +524,29 @@ test('SCREEN-SETTINGS permissions, model and reasoning are changed from the conv
   await f.press('Reasoning: set on the computer'); await f.press('High'); assert.equal(sent()[1].text, '/set effort high');
   await receive(socket, { type: 'result', requestId: sent()[1].requestId, ok: false, error: 'Codex does not offer that.' }); assert.match(f.screen(), /Codex does not offer that/);
   await receive(socket, { type: 'sources', sources: [{ ...chat, settings: undefined }] }); assert.equal(f.offered('Permissions: Auto'), false);
+});
+
+test('SCREEN-AI-WORKSPACES groups saved and attached conversations by project, not just computer', async t => {
+  const f = await start(t, { saved });
+  const manager = (id: string, name: string) => ({ ...terminal, id, name: 'AI workspace · ' + name, kind: 'chat', aiWorkspace: true });
+  const kenkeputa = manager('kenkeputa', 'Kenkeputa'), xeta = manager('xeta', 'Xeta Digital'), zuimi = manager('zuimi', 'Zuimi');
+  const child = (id: string, name: string, workspaceId: string) => ({ ...terminal, id, name, kind: 'chat', workspaceId, provider: 'codex', sessionId: 'same-id', status: 'ready' });
+  const socket = await f.connect(kenkeputa, xeta, zuimi, child('ken-task', 'Kenkeputa live task', kenkeputa.id), child('xeta-task', 'Xeta live task', xeta.id));
+  assert.ok(f.offered('Kenkeputa, AI workspace on Office, 1 open conversation'));
+  assert.ok(f.offered('Xeta Digital, AI workspace on Office, 1 open conversation'));
+  assert.ok(f.offered('Zuimi, AI workspace on Office, Start or continue a conversation'));
+  assert.doesNotMatch(f.screen(), /Kenkeputa live task|Xeta live task/);
+  const open = async (name: string, workspace: typeof kenkeputa, title: string) => {
+    await f.press(new RegExp('^' + name + ', AI workspace'));
+    await receive(socket, { type: 'subscribed', deviceId: workspace.deviceId, sourceId: workspace.id });
+    await receive(socket, { type: 'screen', sourceId: workspace.id, text: 'Choose', sessions: [{ provider: 'codex', id: 'saved-id', name: title }] });
+  };
+  await open('Kenkeputa', kenkeputa, 'Kenkeputa saved task');
+  assert.match(f.screen(), /Kenkeputa saved task/); assert.doesNotMatch(f.screen(), /Xeta live task|Xeta saved task/);
+  await f.press(/^Kenkeputa live task/);
+  assert.deepEqual(socket.sent.at(-1), { type: 'subscribe', deviceId: kenkeputa.deviceId, sourceId: 'ken-task', changes: true });
+  await f.press('Back to shared list'); await open('Xeta Digital', xeta, 'Xeta saved task');
+  assert.match(f.screen(), /Xeta saved task/); assert.doesNotMatch(f.screen(), /Kenkeputa live task|Kenkeputa saved task/);
+  await f.press(/^Xeta live task/);
+  assert.deepEqual(socket.sent.at(-1), { type: 'subscribe', deviceId: xeta.deviceId, sourceId: 'xeta-task', changes: true });
 });
